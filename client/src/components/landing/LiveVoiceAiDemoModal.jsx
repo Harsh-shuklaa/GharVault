@@ -73,7 +73,7 @@ export default function LiveVoiceAiDemoModal({ isOpen, onClose }) {
     {
       id: 'welcome',
       role: 'assistant',
-      text: 'Namaste! Main Dastawez ka AI Assistant hoon. Main "Sharma Family" ke sample vault se juda hoon. Aap mic daba kar kuch bhi pooch sakte hain ya niche diye sample sawal par tap karein!',
+      text: 'Namaste! Main Doxie hoon. Main "Sharma Family" ke sample vault se juda hoon. Aap mic daba kar kuch bhi pooch sakte hain ya niche diye sample sawal par tap karein!',
       sources: []
     }
   ]);
@@ -277,7 +277,7 @@ export default function LiveVoiceAiDemoModal({ isOpen, onClose }) {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-semibold text-slate-100">Dastawez Voice AI</h3>
+                <h3 className="text-sm font-semibold text-slate-100">Doxie Assistant</h3>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
                   Live Demo Sandbox

@@ -36,6 +36,7 @@ import {
   Camera,
   CheckCircle2,
   ArrowUpRight,
+  SlidersHorizontal,
 } from 'lucide-react';
 import MpinModal from '../components/common/MpinModal';
 import VaultPageSkeleton from '../components/common/VaultPageSkeleton';
@@ -61,6 +62,7 @@ export default function VaultPage() {
   const [mpinTargetDocId, setMpinTargetDocId] = useState(null);
   const [docToDelete, setDocToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
   // Lock body scroll when delete modal is open
   useEffect(() => {
@@ -630,7 +632,107 @@ export default function VaultPage() {
       </div>
 
       {/* ================= FILTER & CONTROLS DECK ================= */}
-      <div className="relative z-10 bg-white dark:bg-[#121622] rounded-2xl p-3.5 sm:p-5 border border-slate-200 dark:border-[#1E293B] shadow-sm dark:shadow-md space-y-3.5 transition-colors">
+      <div className="relative z-10 bg-white dark:bg-[#121622] rounded-2xl p-2.5 sm:p-5 border border-slate-200 dark:border-[#1E293B] shadow-sm dark:shadow-md space-y-2.5 sm:space-y-3.5 transition-colors">
+        {/* MOBILE COMPACT BAR (< 640px): Single Search + Filters Button */}
+        <div className="sm:hidden space-y-2">
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+              <input
+                type="text"
+                placeholder="Search docs, numbers, person..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-7 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1E293B] text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-sky-500 transition-all"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+
+            {(() => {
+              const activeCount =
+                (quickTab !== 'all' ? 1 : 0) +
+                (selectedMember !== 'All' ? 1 : 0) +
+                (selectedCategory !== 'All' ? 1 : 0);
+              return (
+                <button
+                  type="button"
+                  onClick={() => setIsMobileFilterOpen(true)}
+                  className={`shrink-0 h-[38px] px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer active:scale-95 ${
+                    activeCount > 0
+                      ? 'bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 text-white border-sky-400/30 shadow-md shadow-sky-500/20'
+                      : 'bg-slate-100 dark:bg-[#0B0F19] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-[#1E293B]'
+                  }`}
+                >
+                  <SlidersHorizontal size={14} />
+                  <span>Filters</span>
+                  {activeCount > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-white/25 text-white text-[10px] font-extrabold">
+                      {activeCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })()}
+          </div>
+
+          {/* Removable Active Filter Chips (Only shown when filters are applied) */}
+          {(quickTab !== 'all' || selectedMember !== 'All' || selectedCategory !== 'All') && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+              {quickTab !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => handleQuickTabChange('all')}
+                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30 text-[11px] font-bold cursor-pointer"
+                >
+                  <span className="capitalize">{quickTab}</span>
+                  <X size={11} />
+                </button>
+              )}
+              {selectedMember !== 'All' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedMember('All')}
+                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30 text-[11px] font-bold cursor-pointer"
+                >
+                  <span>{members.find((m) => m._id === selectedMember)?.name?.split(' ')[0] || 'Member'}</span>
+                  <X size={11} />
+                </button>
+              )}
+              {selectedCategory !== 'All' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory('All')}
+                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30 text-[11px] font-bold cursor-pointer"
+                >
+                  <span>{selectedCategory}</span>
+                  <X size={11} />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  handleQuickTabChange('all');
+                  setSelectedMember('All');
+                  setSelectedCategory('All');
+                }}
+                className="shrink-0 text-[11px] font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 px-1.5 cursor-pointer"
+              >
+                Clear all
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* DESKTOP & TABLET FULL CONTROLS (>= 640px) */}
+        <div className="hidden sm:block space-y-3.5">
         {/* Row 0: Smart Quick-Tabs & Binders Switcher (Horizontal Scroll) */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
           {[
@@ -805,6 +907,7 @@ export default function VaultPage() {
               );
             })}
           </div>
+        </div>
         </div>
       </div>
 
@@ -1405,6 +1508,206 @@ export default function VaultPage() {
               >
                 <Trash2 size={14} />
                 <span>{deleting ? 'Deleting...' : 'Delete Permanently'}</span>
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Mobile Filter Bottom-Sheet Drawer */}
+      {isMobileFilterOpen && createPortal(
+        <div
+          className="sm:hidden fixed inset-0 z-[100] flex items-end justify-center bg-black/75 backdrop-blur-xs animate-fadeIn"
+          onClick={() => setIsMobileFilterOpen(false)}
+        >
+          <div
+            className="w-full bg-white dark:bg-[#121622] border-t border-slate-200 dark:border-[#1E293B] rounded-t-3xl shadow-2xl flex flex-col max-h-[85vh] overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Drag Handle */}
+            <div className="flex justify-center pt-2.5 pb-1 shrink-0">
+              <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-600" />
+            </div>
+
+            {/* Header */}
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-[#1E293B] shrink-0">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal size={16} className="text-sky-500" />
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Filter Documents</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMobileFilterOpen(false)}
+                className="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-[#182030] text-slate-400 flex items-center justify-center cursor-pointer"
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            {/* Scrollable Filter Sections */}
+            <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
+              {/* Section 1: Quick View / Packets */}
+              <div className="space-y-2">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  Quick View &amp; Packets
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: 'all', label: 'All Docs', count: quickTabCounts.all },
+                    { id: 'expiring', label: 'Expiring Soon', count: quickTabCounts.expiring },
+                    { id: 'confidential', label: 'MPIN Locked', count: quickTabCounts.confidential },
+                    { id: 'kyc', label: 'KYC Packet', count: quickTabCounts.kyc },
+                    { id: 'vehicle', label: 'Vehicle', count: quickTabCounts.vehicle },
+                    { id: 'property', label: 'Property', count: quickTabCounts.property },
+                    { id: 'shared', label: 'Shared', count: quickTabCounts.shared },
+                  ].map((tab) => {
+                    const isActive = quickTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => handleQuickTabChange(tab.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                          isActive
+                            ? 'bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 text-white shadow-sm'
+                            : 'bg-slate-100 dark:bg-[#0B0F19] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#1E293B]'
+                        }`}
+                      >
+                        <span>{tab.label}</span>
+                        <span className="text-[10px] opacity-75">({tab.count})</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Section 2: Family Member */}
+              {members.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    Family Member
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMember('All')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        selectedMember === 'All'
+                          ? 'bg-sky-500 text-white shadow-sm'
+                          : 'bg-slate-100 dark:bg-[#0B0F19] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#1E293B]'
+                      }`}
+                    >
+                      All Members ({documents.length})
+                    </button>
+                    {members.map((m) => {
+                      const isSelected = selectedMember === m._id;
+                      const count = documents.filter(
+                        (d) => d.assignedMemberId?.toString() === m._id || d.assignedMember?._id?.toString() === m._id
+                      ).length;
+                      return (
+                        <button
+                          key={m._id}
+                          type="button"
+                          onClick={() => setSelectedMember(m._id)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-sky-500 text-white shadow-sm font-bold'
+                              : 'bg-slate-100 dark:bg-[#0B0F19] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#1E293B]'
+                          }`}
+                        >
+                          {m.name?.split(' ')[0] || 'Member'} ({count})
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Section 3: Category */}
+              <div className="space-y-2">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  Category
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {categories.map((cat) => {
+                    const isSelected = selectedCategory === cat.name;
+                    const count =
+                      cat.name === 'All'
+                        ? documents.length
+                        : documents.filter((d) => isCategoryMatch(d.category, cat.name)).length;
+                    return (
+                      <button
+                        key={cat.name}
+                        type="button"
+                        onClick={() => setSelectedCategory(cat.name)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-sky-500 text-white shadow-sm font-bold'
+                            : 'bg-slate-100 dark:bg-[#0B0F19] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#1E293B]'
+                        }`}
+                      >
+                        {cat.name} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Section 4: View Layout */}
+              <div className="space-y-2">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  Layout View
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('grid')}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 border cursor-pointer ${
+                      viewMode === 'grid'
+                        ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/40'
+                        : 'bg-slate-100 dark:bg-[#0B0F19] text-slate-600 dark:text-slate-400 border-slate-200 dark:border-[#1E293B]'
+                    }`}
+                  >
+                    <Grid size={14} />
+                    <span>Grid Cards</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('table')}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 border cursor-pointer ${
+                      viewMode === 'table'
+                        ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/40'
+                        : 'bg-slate-100 dark:bg-[#0B0F19] text-slate-600 dark:text-slate-400 border-slate-200 dark:border-[#1E293B]'
+                    }`}
+                  >
+                    <Table size={14} />
+                    <span>Table List</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Sticky Bottom Footer */}
+            <div className="px-4 py-3 bg-slate-50 dark:bg-[#0B0F19] border-t border-slate-100 dark:border-[#1E293B] flex items-center gap-2.5 shrink-0 pb-[max(1rem,env(safe-area-inset-bottom,16px))]">
+              <button
+                type="button"
+                onClick={() => {
+                  handleQuickTabChange('all');
+                  setSelectedMember('All');
+                  setSelectedCategory('All');
+                  setSearchQuery('');
+                }}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-[#1E293B] text-slate-700 dark:text-slate-300 font-bold text-xs cursor-pointer"
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsMobileFilterOpen(false)}
+                className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 text-white font-bold text-xs shadow-md shadow-sky-500/25 border border-sky-400/30 cursor-pointer active:scale-95 transition-all"
+              >
+                Show {filteredDocs.length} {filteredDocs.length === 1 ? 'Document' : 'Documents'}
               </button>
             </div>
           </div>

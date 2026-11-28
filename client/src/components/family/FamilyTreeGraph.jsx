@@ -382,7 +382,7 @@ export default function FamilyTreeGraph({ members = [], family = {}, onMemberCli
               {members.length} Members Connected
             </span>
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              AI Rishta Engine Active
+              Doxie Rishta Engine Active
             </span>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">

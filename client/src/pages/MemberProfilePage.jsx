@@ -43,6 +43,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import EditMemberModal from '../components/common/EditMemberModal';
 import DeleteMemberModal from '../components/common/DeleteMemberModal';
+import { getMemberEssentialStatus } from '../utils/essentialDocs';
 
 export default function MemberProfilePage() {
   const { memberId } = useParams();
@@ -60,6 +61,7 @@ export default function MemberProfilePage() {
   const [shareFeedback, setShareFeedback] = useState(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [mobileProfileTab, setMobileProfileTab] = useState('docs'); // 'docs' | 'medical' | 'activity'
 
   useEffect(() => {
     loadMemberProfile();
@@ -368,102 +370,21 @@ export default function MemberProfilePage() {
     member.id?.toString() === user?._id?.toString();
   const canDelete = !isVaultAdmin && (isCurrentUserAdmin || isSelf);
 
-  // KYC Essential Checklist calculation
-  const checkKycItem = (type) => {
-    if (!assignedDocs || assignedDocs.length === 0) {
-      if (type === 'mediclaim' && member.healthInsurancePolicy && member.healthInsurancePolicy !== 'Not set') {
-        return { present: true, doc: null, value: member.healthInsurancePolicy };
-      }
-      return { present: false, doc: null };
-    }
-    if (type === 'aadhaar') {
-      const doc = assignedDocs.find((d) => {
-        const text = `${d.title || ''} ${d.category || ''} ${d.tags?.join(' ') || ''}`.toLowerCase();
-        return text.includes('aadhaar') || text.includes('adhar') || text.includes('uid');
-      });
-      return { present: Boolean(doc), doc };
-    }
-    if (type === 'pan') {
-      const doc = assignedDocs.find((d) => {
-        const text = `${d.title || ''} ${d.category || ''} ${d.tags?.join(' ') || ''}`.toLowerCase();
-        return text.includes('pan') || text.includes('nsdl') || text.includes('uti');
-      });
-      return { present: Boolean(doc), doc };
-    }
-    if (type === 'mediclaim') {
-      if (member.healthInsurancePolicy && member.healthInsurancePolicy !== 'Not set') {
-        return { present: true, doc: null, value: member.healthInsurancePolicy };
-      }
-      const doc = assignedDocs.find((d) => {
-        const text = `${d.title || ''} ${d.category || ''} ${d.tags?.join(' ') || ''}`.toLowerCase();
-        return text.includes('health') || text.includes('insurance') || text.includes('mediclaim') || text.includes('policy');
-      });
-      return { present: Boolean(doc), doc };
-    }
-    if (type === 'vehicle_or_travel') {
-      const doc = assignedDocs.find((d) => {
-        const text = `${d.title || ''} ${d.category || ''} ${d.tags?.join(' ') || ''}`.toLowerCase();
-        const isMed = /\b(prescription|hospital|clinic|doctor|medicine|dawai|parchi|parcha|discharge|health|medical|insurance|mediclaim|ayushman|abha)\b/i.test(text);
-        if (isMed) return false;
-        return (
-          text.includes('passport') ||
-          text.includes('visa') ||
-          text.includes('voter') ||
-          /\b(driving licen[cs]e|driver licen[cs]e|driving|\bdl\b|\brc\b|vehicle rc|vehicle|car|bike)\b/i.test(text)
-        );
-      });
-      return { present: Boolean(doc), doc };
-    }
-    return { present: false, doc: null };
-  };
+  // Age-Smart Essential Checklist calculation (shared utility)
+  const memberEssential = getMemberEssentialStatus(member, assignedDocs);
+  const kycList = memberEssential.items.map((item) => ({
+    id: item.id,
+    name: item.title,
+    badgeEmoji: item.icon,
+    status: item.done,
+    doc: item.doc,
+    value: item.value,
+    uploadTitle: item.uploadTitle,
+    uploadCategory: item.uploadCategory,
+  }));
 
-  const aadhaarKyc = checkKycItem('aadhaar');
-  const panKyc = checkKycItem('pan');
-  const mediclaimKyc = checkKycItem('mediclaim');
-  const travelKyc = checkKycItem('vehicle_or_travel');
-
-  const kycList = [
-    {
-      id: 'aadhaar',
-      name: 'Aadhaar Card',
-      badgeEmoji: '🇮🇳',
-      status: aadhaarKyc.present,
-      doc: aadhaarKyc.doc,
-      uploadTitle: 'Aadhaar Card',
-      uploadCategory: 'Identity',
-    },
-    {
-      id: 'pan',
-      name: 'PAN Card',
-      badgeEmoji: '💼',
-      status: panKyc.present,
-      doc: panKyc.doc,
-      uploadTitle: 'PAN Card',
-      uploadCategory: 'Identity',
-    },
-    {
-      id: 'mediclaim',
-      name: 'Health Insurance',
-      badgeEmoji: '🏥',
-      status: mediclaimKyc.present,
-      doc: mediclaimKyc.doc,
-      value: mediclaimKyc.value,
-      uploadTitle: 'Health Insurance Policy',
-      uploadCategory: 'Medical',
-    },
-    {
-      id: 'travel',
-      name: 'Passport / DL',
-      badgeEmoji: '✈️',
-      status: travelKyc.present,
-      doc: travelKyc.doc,
-      uploadTitle: 'Passport or Driving License',
-      uploadCategory: 'Identity',
-    },
-  ];
-
-  const completedKycCount = kycList.filter((k) => k.status).length;
-  const kycPercentage = Math.round((completedKycCount / kycList.length) * 100);
+  const completedKycCount = memberEssential.completedCount;
+  const kycPercentage = memberEssential.progressPercent;
 
   // Metrics summary
   const totalStorageMb = (
@@ -633,7 +554,7 @@ export default function MemberProfilePage() {
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(currentColor_1px,transparent_1px)] [background-size:24px_24px] opacity-[0.03] dark:opacity-[0.06] text-slate-900 dark:text-white"
         aria-hidden="true"
       />
-      <div className="relative z-10 max-w-[1380px] mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+      <div className="relative z-10 max-w-[1380px] mx-auto p-2.5 sm:p-4 md:p-6 lg:p-8 space-y-4 sm:space-y-6 overflow-x-hidden">
       {/* Top Breadcrumb & Back Link */}
       <div className="flex items-center justify-between gap-4">
         <Link
@@ -650,7 +571,7 @@ export default function MemberProfilePage() {
       </div>
 
       {/* ================= HERO CARD: DIGITAL FAMILY PASSPORT ================= */}
-      <div className="relative bg-white dark:bg-[#121622] rounded-3xl border border-slate-200/80 dark:border-[#1E293B] p-5 sm:p-7 shadow-sm transition-colors overflow-hidden">
+      <div className="relative bg-white dark:bg-[#121622] rounded-3xl border border-slate-200/80 dark:border-[#1E293B] p-3.5 sm:p-5 md:p-7 shadow-sm transition-colors overflow-hidden">
         {/* Subtle decorative accent gradient */}
         <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600" />
 
@@ -825,8 +746,48 @@ export default function MemberProfilePage() {
         </div>
       </div>
 
-      {/* ================= 4 COMPACT OVERVIEW METRICS ================= */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      {/* ================= MOBILE 3-TAB SWITCHER (< 768px) ================= */}
+      <div className="md:hidden flex items-center p-1 rounded-2xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200/80 dark:border-[#1E293B] gap-1 shadow-2xs select-none">
+        <button
+          type="button"
+          onClick={() => setMobileProfileTab('docs')}
+          className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            mobileProfileTab === 'docs'
+              ? 'bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          <FolderOpen size={14} />
+          <span>Docs ({assignedDocs.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileProfileTab('medical')}
+          className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            mobileProfileTab === 'medical'
+              ? 'bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          <HeartPulse size={14} />
+          <span>Medical</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileProfileTab('activity')}
+          className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            mobileProfileTab === 'activity'
+              ? 'bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          <Clock size={14} />
+          <span>Activity</span>
+        </button>
+      </div>
+
+      {/* ================= 4 COMPACT OVERVIEW METRICS (DESKTOP >= 768px) ================= */}
+      <div className="hidden md:grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {/* Metric 1: Total Docs */}
         <div className="p-4 rounded-2xl bg-white dark:bg-[#121622] border border-slate-200/80 dark:border-[#1E293B] shadow-2xs transition-colors flex items-center justify-between">
           <div>
@@ -889,7 +850,7 @@ export default function MemberProfilePage() {
       </div>
 
       {/* ================= SMART INDIAN KYC & READINESS CHECKLIST ================= */}
-      <div className="bg-white dark:bg-[#121622] rounded-3xl border border-slate-200/80 dark:border-[#1E293B] p-5 sm:p-6 shadow-sm space-y-4 transition-colors">
+      <div className={`bg-white dark:bg-[#121622] rounded-3xl border border-slate-200/80 dark:border-[#1E293B] p-4 sm:p-6 shadow-sm space-y-4 transition-colors ${mobileProfileTab === 'docs' ? 'block' : 'hidden md:block'}`}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -986,7 +947,7 @@ export default function MemberProfilePage() {
       </div>
 
       {/* ================= EMERGENCY MEDICAL & HOSPITAL DIRECTIVE PASS ================= */}
-      <div className="relative bg-gradient-to-br from-red-500/10 via-rose-500/5 to-orange-500/10 dark:from-red-950/40 dark:via-rose-950/20 dark:to-orange-950/30 rounded-3xl p-5 sm:p-7 border border-red-200/80 dark:border-red-900/40 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-5 transition-colors">
+      <div className={`relative bg-gradient-to-br from-red-500/10 via-rose-500/5 to-orange-500/10 dark:from-red-950/40 dark:via-rose-950/20 dark:to-orange-950/30 rounded-3xl p-4 sm:p-7 border border-red-200/80 dark:border-red-900/40 shadow-xs flex-col md:flex-row md:items-center justify-between gap-5 transition-colors ${mobileProfileTab === 'medical' ? 'flex' : 'hidden md:flex'}`}>
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-5 min-w-0 flex-1">
           {/* Glowing Blood Group Avatar */}
           <div className="w-14 h-14 rounded-2xl bg-red-600 text-white flex flex-col items-center justify-center font-black shadow-lg shadow-red-500/30 shrink-0">
@@ -1071,7 +1032,7 @@ export default function MemberProfilePage() {
       {/* ================= SPLIT BODY: PERSONAL VAULT BINDERS & RECENT ACTIVITY ================= */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left 8 Cols: Member's Document Binders */}
-        <div className="lg:col-span-8 bg-white dark:bg-[#121622] rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-[#1E293B] shadow-sm space-y-5 transition-colors">
+        <div className={`lg:col-span-8 bg-white dark:bg-[#121622] rounded-3xl p-4 sm:p-6 border border-slate-200/80 dark:border-[#1E293B] shadow-sm space-y-5 transition-colors ${mobileProfileTab === 'docs' ? 'block' : 'hidden md:block'}`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1268,7 +1229,7 @@ export default function MemberProfilePage() {
         </div>
 
         {/* Right 4 Cols: Recent Activity & Audit Directives */}
-        <div className="lg:col-span-4 space-y-5">
+        <div className={`lg:col-span-4 space-y-5 ${mobileProfileTab === 'activity' ? 'block' : 'hidden md:block'}`}>
           <div className="bg-white dark:bg-[#121622] rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-[#1E293B] shadow-sm space-y-4 transition-colors">
             <h3 className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
               <Clock className="w-4 h-4 text-emerald-600 dark:text-sky-400" />

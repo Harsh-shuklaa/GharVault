@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -46,6 +46,7 @@ export default function FamilyDirectoryPage() {
   const { family, user } = useAuth();
   const { isDark, isObsidian, isMidnight, isBlue } = useTheme();
   const { toast } = useToast();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [members, setMembers] = useState([]);
@@ -311,7 +312,7 @@ export default function FamilyDirectoryPage() {
   const emergencyCount = members.filter((m) => m.isEmergencyContact).length;
 
   return (
-    <div className="relative min-h-[calc(100vh-4rem)] flex flex-col md:flex-row bg-[#F8FAFC] dark:bg-[#090A0F] text-slate-900 dark:text-[#F8FAFC] transition-colors">
+    <div className="relative h-[calc(100dvh-7.25rem)] md:h-[calc(100vh-4rem)] overflow-hidden flex flex-col md:flex-row bg-[#F8FAFC] dark:bg-[#090A0F] text-slate-900 dark:text-[#F8FAFC] transition-colors">
       {/* Background Texture & Ambient Top Glow matching Document Preview */}
       <div
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(currentColor_1px,transparent_1px)] [background-size:24px_24px] opacity-[0.03] dark:opacity-[0.06] text-slate-900 dark:text-white"
@@ -546,9 +547,9 @@ export default function FamilyDirectoryPage() {
       </aside>
 
       {/* ================= RIGHT MAIN CONTENT CANVAS ================= */}
-      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6 overflow-y-auto">
+      <main className="flex-1 min-w-0 h-full flex flex-col p-2.5 sm:p-4 md:p-6 lg:p-8 gap-3 sm:gap-4 overflow-hidden">
         {/* Mobile Navigation Pill Bar (< 768px) */}
-        <div className="md:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-2 px-2">
+        <div className="md:hidden shrink-0 flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-1 -mx-2.5 px-2.5">
           <button
             onClick={() => handleTabChange('members')}
             className={`px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 flex items-center gap-1.5 transition-all ${
@@ -596,10 +597,10 @@ export default function FamilyDirectoryPage() {
         </div>
 
         {/* Top Header Row for Content Pane */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 dark:border-[#1E293B] pb-4">
-          <div>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+        <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200/80 dark:border-[#1E293B] pb-3 sm:pb-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-lg sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white truncate">
                 {activeTab === 'members'
                   ? 'Family Roster'
                   : activeTab === 'tree'
@@ -608,7 +609,7 @@ export default function FamilyDirectoryPage() {
                   ? 'Emergency Medical Deck'
                   : 'Vault Roles & Ownership'}
               </h1>
-              <span className="text-base sm:text-lg font-normal text-emerald-600/80 dark:text-sky-400/80 font-serif">
+              <span className="hidden sm:inline text-base sm:text-lg font-normal text-sky-600/80 dark:text-sky-400/80 font-serif">
                 {activeTab === 'members'
                   ? 'परिवार के सदस्य'
                   : activeTab === 'tree'
@@ -618,13 +619,13 @@ export default function FamilyDirectoryPage() {
                   : 'प्रशासन एवं अधिकार'}
               </span>
               {activeTab === 'members' && (
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-800 dark:text-sky-400 border border-sky-500/30 flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" />
-                  <span>{members.length} {members.length === 1 ? 'Member' : 'Members'}</span>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/10 text-sky-700 dark:text-sky-400 border border-sky-500/30 flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse" />
+                  <span>{members.length}</span>
                 </span>
               )}
             </div>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400 mt-1 max-w-2xl leading-relaxed">
+            <p className="hidden sm:block text-xs sm:text-sm text-slate-500 dark:text-neutral-400 mt-1 max-w-2xl leading-relaxed">
               {activeTab === 'members'
                 ? `Directory of all members registered in ${family?.name || 'your family vault'}.`
                 : activeTab === 'tree'
@@ -635,13 +636,13 @@ export default function FamilyDirectoryPage() {
             </p>
           </div>
 
-          {/* Quick Header Actions: Naye Stitch Buttons */}
-          <div className="flex items-center gap-2.5 flex-wrap">
+          {/* Quick Header Actions */}
+          <div className="flex items-center gap-2 shrink-0">
             {isCurrentUserAdmin && members.length > 1 && (
               <button
                 type="button"
                 onClick={() => setIsTransferModalOpen(true)}
-                className="h-10 px-4 rounded-full border border-amber-300 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 hover:bg-amber-100 text-amber-800 dark:text-amber-300 font-bold text-xs transition-all shadow-xs cursor-pointer inline-flex items-center gap-1.5 active:scale-95"
+                className="hidden sm:inline-flex h-10 px-4 rounded-full border border-amber-300 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 hover:bg-amber-100 text-amber-800 dark:text-amber-300 font-bold text-xs transition-all shadow-xs cursor-pointer items-center gap-1.5 active:scale-95"
               >
                 <Crown size={15} className="text-amber-500" />
                 <span>Transfer Head</span>
@@ -651,10 +652,11 @@ export default function FamilyDirectoryPage() {
             <button
               type="button"
               onClick={() => setIsAddModalOpen(true)}
-              className="h-11 px-5 sm:px-6 rounded-xl bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 hover:from-sky-400 hover:via-indigo-400 hover:to-blue-500 text-white font-bold text-xs sm:text-sm shadow-md shadow-sky-500/25 border border-sky-400/30 transition-all cursor-pointer active:scale-95 inline-flex items-center gap-2"
+              className="h-9 sm:h-11 px-3.5 sm:px-6 rounded-xl bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 hover:from-sky-400 hover:via-indigo-400 hover:to-blue-500 text-white font-bold text-xs sm:text-sm shadow-md shadow-sky-500/25 border border-sky-400/30 transition-all cursor-pointer active:scale-95 inline-flex items-center gap-1.5 sm:gap-2"
             >
-              <UserPlus size={16} strokeWidth={2.4} />
-              <span>+ Add Member</span>
+              <UserPlus size={15} strokeWidth={2.4} />
+              <span className="sm:hidden">Add</span>
+              <span className="hidden sm:inline">+ Add Member</span>
             </button>
           </div>
         </div>
@@ -682,16 +684,16 @@ export default function FamilyDirectoryPage() {
             {[1, 2, 3, 4, 5, 6].map((i) => (
               <div
                 key={i}
-                className="bg-white dark:bg-[#121622] rounded-2xl border border-slate-200/80 dark:border-[#1E293B] p-5 animate-pulse space-y-3"
+                className="bg-white dark:bg-[#121622] rounded-2xl border border-slate-200/80 dark:border-[#1E293B] p-5 space-y-3"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-slate-200 dark:bg-[#182030] rounded-2xl"></div>
+                  <div className="w-12 h-12 bg-slate-200 dark:bg-[#182030] rounded-2xl animate-shimmer shrink-0" />
                   <div className="space-y-2 flex-1">
-                    <div className="h-4 bg-slate-200 dark:bg-[#182030] rounded w-2/3"></div>
-                    <div className="h-3 bg-slate-200 dark:bg-[#182030] rounded w-1/3"></div>
+                    <div className="h-4 bg-slate-200 dark:bg-[#182030] rounded w-2/3 animate-shimmer" />
+                    <div className="h-3 bg-slate-100 dark:bg-[#182030] rounded w-1/3 animate-shimmer" />
                   </div>
                 </div>
-                <div className="h-8 bg-slate-100 dark:bg-[#182030] rounded-xl"></div>
+                <div className="h-8 bg-slate-100 dark:bg-[#182030] rounded-xl animate-shimmer" />
               </div>
             ))}
           </div>
@@ -728,105 +730,28 @@ export default function FamilyDirectoryPage() {
           <>
             {/* TAB: FAMILY TREE GRAPH */}
             {activeTab === 'tree' && (
-              <FamilyTreeGraph
-                members={members}
-                family={family || {}}
-                onAddMember={(defaultRel, defaultFatherName = '') => {
-                  setFormData((prev) => ({
-                    ...prev,
-                    relationship: defaultRel || 'Father',
-                    fatherOrSpouseName: defaultFatherName || '',
-                    spouseName: ['Mother', 'Chachi', 'Taiji', 'Spouse'].includes(defaultRel) ? defaultFatherName : '',
-                  }));
-                  setIsAddModalOpen(true);
-                }}
-              />
+              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 pb-4 no-scrollbar">
+                <FamilyTreeGraph
+                  members={members}
+                  family={family || {}}
+                  onAddMember={(defaultRel, defaultFatherName = '') => {
+                    setFormData((prev) => ({
+                      ...prev,
+                      relationship: defaultRel || 'Father',
+                      fatherOrSpouseName: defaultFatherName || '',
+                      spouseName: ['Mother', 'Chachi', 'Taiji', 'Spouse'].includes(defaultRel) ? defaultFatherName : '',
+                    }));
+                    setIsAddModalOpen(true);
+                  }}
+                />
+              </div>
             )}
 
             {/* TAB 1: FAMILY ROSTER */}
             {activeTab === 'members' && (
-              <div className="space-y-4">
-                {/* NEW: MOBILE FAMILY STORY RAIL (< 640px) */}
-                <div className="sm:hidden overflow-x-auto no-scrollbar -mx-4 px-4 py-1">
-                  <div className="flex items-center gap-3 min-w-max">
-                    {/* + Add New Bubble */}
-                    <button
-                      type="button"
-                      onClick={() => setIsAddModalOpen(true)}
-                      className="flex flex-col items-center gap-1 group focus:outline-none min-w-[50px] sm:min-w-[56px] cursor-pointer"
-                    >
-                      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-dashed border-sky-500/50 hover:border-sky-500 flex items-center justify-center text-sky-600 dark:text-sky-400 bg-emerald-50/50 dark:bg-sky-500/10 transition-colors">
-                        <Plus size={17} strokeWidth={2.5} />
-                      </div>
-                      <span className="text-[10px] font-bold text-emerald-700 dark:text-sky-400 truncate max-w-[50px] sm:max-w-[56px]">Add Member</span>
-                    </button>
-
-                    {/* Member Avatars */}
-                    {members.map((m) => {
-                      const adminIdVal = family?.adminId?._id || family?.adminId;
-                      const isVaultAdmin = Boolean(
-                        adminIdVal &&
-                          (m._id?.toString() === adminIdVal.toString() ||
-                            m.id?.toString() === adminIdVal.toString())
-                      );
-                      const isSelf =
-                        m._id?.toString() === user?._id?.toString() ||
-                        m.id?.toString() === user?._id?.toString();
-                      const isFiltered = searchQuery === m.name;
-
-                      return (
-                        <button
-                          key={m._id || m.id}
-                          type="button"
-                          onClick={() => {
-                            if (searchQuery === m.name) {
-                              setSearchQuery('');
-                            } else {
-                              setSearchQuery(m.name);
-                            }
-                          }}
-                          className="flex flex-col items-center gap-1 group focus:outline-none min-w-[50px] sm:min-w-[56px] cursor-pointer"
-                        >
-                          <div
-                            className={`relative w-10 h-10 sm:w-11 sm:h-11 rounded-full p-0.5 transition-transform group-hover:scale-105 ${
-                              isFiltered
-                                ? 'ring-2 ring-[#10B981] dark:ring-[#3ECF8E] ring-offset-2 ring-offset-white dark:ring-offset-[#090A0F] shadow-[0_0_12px_rgba(16,185,129,0.35)]'
-                                : 'border border-slate-200 dark:border-[#1E293B]'
-                            }`}
-                          >
-                            <img
-                              src={
-                                m.avatar ||
-                                `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(m.name)}`
-                              }
-                              alt={m.name}
-                              className="w-full h-full object-cover rounded-full"
-                            />
-                            {isVaultAdmin && (
-                              <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-xs ring-1 ring-white dark:ring-[#121622]">
-                                <Crown size={8} />
-                              </span>
-                            )}
-                            {m.isEmergencyContact && !isVaultAdmin && (
-                              <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-red-600 text-white flex items-center justify-center shadow-xs text-[7px] font-bold ring-1 ring-white dark:ring-[#121622]">
-                                SOS
-                              </span>
-                            )}
-                          </div>
-                          <span className={`text-[10px] font-bold truncate max-w-[50px] sm:max-w-[56px] ${isFiltered ? 'text-emerald-700 dark:text-sky-400' : 'text-slate-800 dark:text-neutral-200'}`}>
-                            {isSelf ? 'You' : m.name.split(' ')[0]}
-                          </span>
-                          <span className="text-[9px] text-slate-400 dark:text-neutral-500 -mt-1 truncate max-w-[50px] sm:max-w-[56px]">
-                            {m.relationship || 'Member'}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Search Bar & Relationship Filter Chips */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-[#121622] p-3 sm:p-4 rounded-2xl border border-slate-200/80 dark:border-[#1E293B] shadow-xs">
+              <div className="flex-1 min-h-0 flex flex-col gap-3 sm:gap-4">
+                {/* Search Bar & Relationship Filter Chips (Pinned) */}
+                <div className="shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-[#121622] p-3 sm:p-4 rounded-2xl border border-slate-200/80 dark:border-[#1E293B] shadow-xs">
                   {/* Search Input */}
                   <div className="relative flex-1">
                     <Search
@@ -870,6 +795,8 @@ export default function FamilyDirectoryPage() {
                   </div>
                 </div>
 
+                {/* Scrollable Members List Area (Only this region scrolls on Mobile & Desktop) */}
+                <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 pb-4 space-y-3 no-scrollbar">
                 {/* Zero Filter Result */}
                 {filteredMembers.length === 0 ? (
                   <div className="p-8 text-center bg-white dark:bg-[#121622] rounded-2xl border border-dashed border-slate-300 dark:border-[#1E293B]">
@@ -888,8 +815,8 @@ export default function FamilyDirectoryPage() {
                   </div>
                 ) : (
                   <>
-                    {/* MOBILE VIEW: THUMB-FRIENDLY MODERN CARDS (sm:hidden) */}
-                    <div className="sm:hidden space-y-3">
+                    {/* MOBILE VIEW: CLEAN CONTACT-STYLE LIST (sm:hidden) */}
+                    <div className="sm:hidden space-y-2.5">
                       {filteredMembers.map((member) => {
                         const adminIdVal = family?.adminId?._id || family?.adminId;
                         const isVaultAdmin = Boolean(
@@ -900,153 +827,84 @@ export default function FamilyDirectoryPage() {
                         const isSelf =
                           member._id?.toString() === user?._id?.toString() ||
                           member.id?.toString() === user?._id?.toString();
-                        const canDelete = !isVaultAdmin && (isCurrentUserAdmin || isSelf);
 
                         return (
                           <div
                             key={member._id || member.id}
-                            className="bg-white dark:bg-[#121622] rounded-2xl border border-slate-200/80 dark:border-[#1E293B] shadow-xs p-4 space-y-3.5 transition-all"
+                            className="bg-white dark:bg-[#121622] rounded-2xl border border-slate-200/80 dark:border-[#1E293B] shadow-2xs p-3 flex items-center justify-between gap-2.5 transition-all"
                           >
-                            {/* Top Row: Avatar, Name, Relationship, Blood Group */}
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="flex items-center gap-3 min-w-0">
-                                <div className="relative shrink-0">
-                                  <img
-                                    src={
-                                      member.avatar ||
-                                      `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(member.name)}`
-                                    }
-                                    alt={member.name}
-                                    className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl object-cover ring-2 ring-slate-100 dark:ring-[#1E293B] shadow-xs"
-                                  />
-                                  {isVaultAdmin ? (
-                                    <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-500 text-white flex items-center justify-center ring-1 ring-white dark:ring-[#121622] shadow-xs">
-                                      <Crown size={9} />
+                            {/* Left: Avatar + Name + Relation + Blood Group (Links to Profile) */}
+                            <Link
+                              to={`/family/${member._id || member.id}`}
+                              className="flex items-center gap-3 min-w-0 flex-1 active:opacity-80"
+                            >
+                              <div className="relative shrink-0">
+                                <img
+                                  src={
+                                    member.avatar ||
+                                    `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(member.name)}`
+                                  }
+                                  alt={member.name}
+                                  className="w-11 h-11 rounded-full object-cover ring-2 ring-slate-100 dark:ring-[#1E293B]"
+                                />
+                                {isVaultAdmin && (
+                                  <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-amber-500 text-white flex items-center justify-center ring-1 ring-white dark:ring-[#121622]">
+                                    <Crown size={9} />
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                                    {member.name}
+                                  </h3>
+                                  {isSelf && (
+                                    <span className="shrink-0 text-[9px] font-bold text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-500/10 px-1.5 py-0.5 rounded-full">
+                                      You
                                     </span>
-                                  ) : (
-                                    <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 ring-1.5 ring-white dark:ring-[#121622]" />
                                   )}
                                 </div>
-
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">
-                                      {member.name}
-                                    </h3>
-                                    {isSelf && (
-                                      <span className="shrink-0 text-[10px] font-bold text-emerald-700 dark:text-sky-400 bg-emerald-50 dark:bg-sky-500/10 px-2 py-0.5 rounded-full border border-emerald-200/60 dark:border-sky-500/30">
-                                        You
-                                      </span>
-                                    )}
-                                    {isVaultAdmin && (
-                                      <span className="shrink-0 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-300 dark:border-amber-500/30">
-                                        Karta
-                                      </span>
-                                    )}
-                                  </div>
-                                  <p className="text-xs text-slate-500 dark:text-neutral-400 font-medium mt-0.5 truncate">
-                                    {member.relationship}
-                                    {member.dateOfBirth && ` • ${new Date().getFullYear() - new Date(member.dateOfBirth).getFullYear()} yrs`}
-                                  </p>
+                                <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                  <span className="truncate">{member.relationship}</span>
+                                  {member.bloodGroup && (
+                                    <span className="shrink-0 px-1.5 py-0.2 rounded-full bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 text-[10px] font-bold">
+                                      {member.bloodGroup}
+                                    </span>
+                                  )}
                                 </div>
                               </div>
+                            </Link>
 
-                              {/* Blood Group Pill */}
-                              <div className="shrink-0 flex flex-col items-end gap-1">
-                                <span className="px-2.5 py-1 rounded-full bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-500/20 text-xs font-black flex items-center gap-1">
-                                  <span>🩸</span>
-                                  <span>{member.bloodGroup || 'N/A'}</span>
-                                </span>
-                                {member.isEmergencyContact && (
-                                  <span className="text-[10px] font-bold text-red-600 dark:text-red-400 uppercase tracking-wider flex items-center gap-0.5">
-                                    <ShieldAlert size={11} />
-                                    <span>SOS</span>
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Health Policy / Quick Telemetry Snippet */}
-                            {member.healthInsurancePolicy && (
-                              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200/60 dark:border-[#1E293B] text-xs">
-                                <div className="min-w-0">
-                                  <span className="text-[10px] text-slate-400 uppercase font-bold block">Health Policy</span>
-                                  <span className="font-mono font-bold text-slate-900 dark:text-white truncate block">
-                                    {member.healthInsurancePolicy}
-                                  </span>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopyPolicy(member._id, member.healthInsurancePolicy)}
-                                  className="p-1.5 rounded-lg text-emerald-600 dark:text-sky-400 hover:bg-emerald-50 dark:hover:bg-[#3ECF8E]/10 cursor-pointer"
-                                >
-                                  {copiedPolicyId === member._id ? <Check size={14} /> : <Copy size={14} />}
-                                </button>
-                              </div>
-                            )}
-
-                            {/* Thumb-Zone 1-Tap Action Row */}
-                            <div className="pt-2 border-t border-slate-100 dark:border-[#1E293B] flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                {member.phone && (
-                                  <>
-                                    <a
-                                      href={`tel:${member.phone}`}
-                                      className="w-10 h-10 rounded-full bg-emerald-50 dark:bg-sky-500/10 text-emerald-600 dark:text-sky-400 flex items-center justify-center hover:bg-emerald-100 transition-colors"
-                                      title="Call Member"
-                                    >
-                                      <PhoneCall size={16} />
-                                    </a>
-                                    <a
-                                      href={`https://wa.me/${member.phone.replace(/[^0-9]/g, '').length === 10 ? '91' + member.phone.replace(/[^0-9]/g, '') : member.phone.replace(/[^0-9]/g, '')}`}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="w-10 h-10 rounded-full bg-emerald-50 dark:bg-sky-500/10 text-emerald-600 dark:text-sky-400 flex items-center justify-center hover:bg-emerald-100 transition-colors"
-                                      title="WhatsApp Member"
-                                    >
-                                      <MessageCircle size={16} />
-                                    </a>
-                                  </>
-                                )}
-
-                                <Link
-                                  to={`/vault?member=${member._id || member.id}`}
-                                  className="h-10 px-3.5 rounded-full bg-slate-100 dark:bg-[#182030] text-slate-700 dark:text-neutral-200 font-bold text-xs flex items-center gap-1.5 hover:bg-slate-200"
-                                >
-                                  <Folder size={14} />
-                                  <span>{member.assignedDocumentsCount || 0} Docs</span>
-                                </Link>
-                              </div>
-
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingMember(member)}
-                                  className="w-9 h-9 rounded-full border border-slate-200 dark:border-[#1E293B] text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center cursor-pointer"
-                                  title="Edit Profile"
-                                >
-                                  <Edit3 size={14} />
-                                </button>
-
-                                <Link
-                                  to={`/family/${member._id || member.id}`}
-                                  className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs active:scale-95 border border-sky-400/30"
-                                >
-                                  <span>Profile</span>
-                                  <ArrowRight size={13} />
-                                </Link>
-
-                                {canDelete && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteClick(member)}
-                                    className="w-9 h-9 rounded-full text-slate-400 hover:text-red-500 flex items-center justify-center cursor-pointer"
-                                    title="Delete"
+                            {/* Right: Quick Call & WhatsApp + Profile Arrow Button */}
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {member.phone && (
+                                <>
+                                  <a
+                                    href={`tel:${member.phone}`}
+                                    className="w-9 h-9 rounded-full bg-slate-100 dark:bg-[#182030] text-slate-700 dark:text-sky-400 flex items-center justify-center border border-slate-200/60 dark:border-[#1E293B] active:scale-95"
+                                    title="Call Member"
                                   >
-                                    <Trash2 size={14} />
-                                  </button>
-                                )}
-                              </div>
+                                    <PhoneCall size={15} />
+                                  </a>
+                                  <a
+                                    href={`https://wa.me/${member.phone.replace(/[^0-9]/g, '').length === 10 ? '91' + member.phone.replace(/[^0-9]/g, '') : member.phone.replace(/[^0-9]/g, '')}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="w-9 h-9 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-200/60 dark:border-emerald-500/30 active:scale-95"
+                                    title="WhatsApp Member"
+                                  >
+                                    <MessageCircle size={15} />
+                                  </a>
+                                </>
+                              )}
+                              <Link
+                                to={`/family/${member._id || member.id}`}
+                                className="w-9 h-9 rounded-full bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center border border-sky-200/80 dark:border-sky-500/30 active:scale-95 transition-transform"
+                                title="Open Profile"
+                              >
+                                <ArrowRight size={15} />
+                              </Link>
                             </div>
                           </div>
                         );
@@ -1244,12 +1102,13 @@ export default function FamilyDirectoryPage() {
                     </div>
                   </>
                 )}
+                </div>
               </div>
             )}
 
             {/* TAB 2: EMERGENCY MEDICAL DECK */}
             {activeTab === 'medical' && (
-              <div className="space-y-6">
+              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 pb-4 space-y-6 no-scrollbar">
                 {/* Emergency Broadcast Card */}
                 <div className="bg-gradient-to-r from-red-600 via-rose-600 to-red-700 rounded-3xl p-5 sm:p-7 text-white shadow-lg shadow-red-500/20 flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="space-y-1">
@@ -1388,7 +1247,7 @@ export default function FamilyDirectoryPage() {
 
             {/* TAB 3: VAULT ROLES & OWNERSHIP */}
             {activeTab === 'roles' && (
-              <div className="space-y-6">
+              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 pb-4 space-y-6 no-scrollbar">
                 {/* Head of Family Status Card */}
                 <div className="bg-white dark:bg-[#121622] rounded-3xl border border-slate-200/80 dark:border-[#1E293B] p-5 sm:p-7 shadow-xs">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1514,20 +1373,6 @@ export default function FamilyDirectoryPage() {
           </>
         )}
 
-        {/* Floating Family SOS Quick Pass Button (Mobile only) */}
-        <button
-          type="button"
-          onClick={() => handleTabChange('medical')}
-          className="sm:hidden fixed bottom-6 right-5 z-40 flex items-center gap-2 px-4 py-3 rounded-full bg-red-600 hover:bg-red-700 text-white font-black text-xs shadow-[0_0_24px_rgba(220,38,38,0.5)] active:scale-95 transition-all cursor-pointer"
-        >
-          <HeartPulse size={17} className="animate-pulse" />
-          <span>Medical SOS</span>
-          {emergencyCount > 0 && (
-            <span className="w-5 h-5 rounded-full bg-white text-red-600 text-[10px] font-bold flex items-center justify-center">
-              {emergencyCount}
-            </span>
-          )}
-        </button>
       </main>
 
       {/* Add Family Member Modal */}

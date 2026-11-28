@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
+import DoxieIcon from './DoxieIcon';
 
 // Clean, lightweight Markdown parser for ChatGPT-style text
 function parseFormattedSegments(text) {
@@ -95,8 +96,8 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
   const [speechInterim, setSpeechInterim] = useState('');
   const [speakingMsgId, setSpeakingMsgId] = useState(null);
 
-  // Mobile Visual Viewport tracking for seamless virtual keyboard positioning
-  const [viewportBottomOffset, setViewportBottomOffset] = useState(0);
+  // Mobile Visual Viewport rect tracking for iPhone Safari keyboard-safe layout
+  const [mobileViewportRect, setMobileViewportRect] = useState(null);
 
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -107,44 +108,57 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
   const audioChunksRef = useRef([]);
   const recordingTimerRef = useRef(null);
 
-  // ChatGPT-style clean prompt cards
+  // ChatGPT-style clean prompt cards (Docs + App Help)
   const suggestionCards = [
     { title: "Papa's ID Numbers", query: "Papa ka PAN aur Voter ID number kya hai?" },
-    { title: "Bijli Bill & CA No", query: "Bijli ke bill ka CA number aur due date kya hai?" },
-    { title: "Car Insurance Expiry", query: "Car insurance policy number aur expiry date kya hai?" },
-    { title: "Family Medical Vitals", query: "Doctor prescription aur family blood groups batao" },
+    { title: "Bills & Insurance", query: "Bijli ke bill ka CA number aur due date kya hai?" },
+    { title: "2-Sided Upload Guide", query: "2-sided Aadhaar card kaise upload karein?" },
+    { title: "App Use & Members", query: "Dastavej app kaise use karein aur family member kaise add karein?" },
   ];
 
-  // Mobile keyboard visualViewport resize handler
+  // Mobile keyboard visualViewport rect handler (pins header at offsetTop & composer above keyboard on iPhone)
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setMobileViewportRect(null);
+      return;
+    }
 
     const handleViewportChange = () => {
-      if (window.visualViewport) {
-        const offset = Math.max(0, window.innerHeight - window.visualViewport.height);
-        setViewportBottomOffset(offset);
+      if (window.innerWidth < 640 && window.visualViewport) {
+        setMobileViewportRect({
+          height: window.visualViewport.height,
+          offsetTop: window.visualViewport.offsetTop || 0,
+        });
+      } else {
+        setMobileViewportRect(null);
       }
     };
 
+    handleViewportChange();
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', handleViewportChange);
       window.visualViewport.addEventListener('scroll', handleViewportChange);
     }
+    window.addEventListener('resize', handleViewportChange);
 
     return () => {
       if (window.visualViewport) {
         window.visualViewport.removeEventListener('resize', handleViewportChange);
         window.visualViewport.removeEventListener('scroll', handleViewportChange);
       }
+      window.removeEventListener('resize', handleViewportChange);
     };
   }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = 'hidden';
-      setTimeout(() => {
-        textareaRef.current?.focus();
-      }, 120);
+      // Auto-focus ONLY on desktop/tablet (>= 768px) so mobile keyboard doesn't jump open unexpectedly
+      if (window.innerWidth >= 768) {
+        setTimeout(() => {
+          textareaRef.current?.focus();
+        }, 120);
+      }
     } else {
       document.body.style.overflow = '';
       stopSpeechRecognition();
@@ -397,7 +411,9 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
     stopTextToSpeech();
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
-      textareaRef.current.focus();
+      if (window.innerWidth >= 768) {
+        textareaRef.current.focus();
+      }
     }
   };
 
@@ -432,14 +448,16 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
         sourceDocTitle: data.sourceDocTitle || null,
         matchedDocs: Array.isArray(data.matchedDocs) ? data.matchedDocs : [],
         suggestedAction: data.suggestedAction || null,
+        navigationRoute: data.navigationRoute || null,
+        navigationLabel: data.navigationLabel || null,
       };
 
       setMessages((prev) => [...prev, aiMsg]);
     } catch (err) {
-      console.error('Ask Vault AI failed:', err);
+      console.error('Doxie AI failed:', err);
       let errorDetail = err.message || 'Server connect nahi ho saka';
       if (err.message && (err.message.includes('Document not found') || err.message.includes('404'))) {
-        errorDetail = 'Backend server par naya route (/api/documents/ask-ai) abhi restart ho raha hai.';
+        errorDetail = 'Server connect ho raha hai, kripya thodi der me dubara try karein.';
       }
       const errorMsg = {
         id: 'err_' + Date.now(),
@@ -449,9 +467,11 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
       setMessages((prev) => [...prev, errorMsg]);
     } finally {
       setLoading(false);
-      setTimeout(() => {
-        textareaRef.current?.focus();
-      }, 50);
+      if (window.innerWidth >= 768) {
+        setTimeout(() => {
+          textareaRef.current?.focus();
+        }, 50);
+      }
     }
   };
 
@@ -480,34 +500,42 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 sm:bg-black/80 backdrop-blur-sm animate-fadeIn sm:p-4"
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/75 sm:bg-black/80 backdrop-blur-sm animate-fadeIn sm:p-4"
       onClick={onClose}
     >
       <div
-        style={{
-          transform: viewportBottomOffset > 0 ? `translateY(-${viewportBottomOffset}px)` : undefined,
-          transition: 'transform 0.15s ease-out',
-        }}
-        className="w-full sm:max-w-2xl h-[100dvh] sm:h-[86vh] sm:max-h-[780px] bg-white dark:bg-[#0A0A0A] border-t sm:border border-neutral-200 dark:border-[#222222] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden transition-colors"
+        style={
+          mobileViewportRect
+            ? {
+                position: 'fixed',
+                top: `${mobileViewportRect.offsetTop}px`,
+                left: 0,
+                right: 0,
+                height: `${mobileViewportRect.height}px`,
+              }
+            : undefined
+        }
+        className="w-full sm:max-w-2xl h-[100dvh] sm:h-[86vh] sm:max-h-[780px] bg-[#F8FAFC] dark:bg-[#090A0F] border-t sm:border border-slate-200 dark:border-[#1E293B] rounded-none sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden transition-[height,top] duration-100 ease-out"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* ================= TOP MODERN CHATGPT HEADER ================= */}
-        <div className="shrink-0 h-14 border-b border-neutral-100 dark:border-[#1C1C1C] flex items-center justify-between px-4 sm:px-6 bg-white/95 dark:bg-[#0A0A0A]/95 backdrop-blur-md">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-neutral-900 to-neutral-700 dark:from-white dark:to-neutral-300 text-white dark:text-black flex items-center justify-center shadow-xs">
-              <Sparkles size={15} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-neutral-900 dark:text-neutral-100 tracking-tight">
-                  Vault AI • चैट असिस्टेंट
+        {/* ================= TOP MODERN CHATGPT HEADER (iPhone Safe-Area Aware) ================= */}
+        <div className="shrink-0 min-h-[3.5rem] sm:h-14 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-2.5 sm:py-0 border-b border-slate-200/80 dark:border-[#1E293B] flex items-center justify-between px-3.5 sm:px-6 bg-white/95 dark:bg-[#0B0F19]/95 backdrop-blur-md">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <DoxieIcon size={32} className="shadow-md shadow-sky-500/20" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
+                  Doxie
                 </span>
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse shrink-0" />
               </div>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                Documents &amp; App Guide Assistant
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {/* Language toggle for Voice Recognition (Hindi <-> English) */}
             <button
               type="button"
@@ -517,9 +545,9 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
                 toast.info(`Voice input set to: ${next === 'hi-IN' ? '🇮🇳 Hindi / Hinglish' : '🌐 Indian English'}`);
               }}
               title="Voice Language (Tap to switch Hindi / English)"
-              className="px-2 py-1 rounded-xl text-[11px] font-bold text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-[#1C1C1C] border border-neutral-200 dark:border-[#262626] transition-colors flex items-center gap-1 cursor-pointer"
+              className="px-2 py-1 rounded-xl text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182030] border border-slate-200 dark:border-[#1E293B] transition-colors flex items-center gap-1 cursor-pointer"
             >
-              <Globe size={11} className="text-emerald-500" />
+              <Globe size={11} className="text-sky-500" />
               <span>{voiceLang === 'hi-IN' ? 'हिन्दी' : 'English'}</span>
             </button>
 
@@ -528,7 +556,7 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
                 type="button"
                 onClick={handleClearChat}
                 title="New Chat / नया चैट"
-                className="p-2 rounded-xl text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-[#1C1C1C] transition-colors cursor-pointer"
+                className="p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#182030] transition-colors cursor-pointer"
               >
                 <RotateCcw size={15} />
               </button>
@@ -537,42 +565,41 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
               type="button"
               onClick={onClose}
               title="Close (Esc)"
-              className="p-2 rounded-xl text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-[#1C1C1C] transition-colors cursor-pointer"
+              aria-label="Close Doxie"
+              className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-[#182030] dark:hover:bg-[#222c42] text-slate-700 dark:text-white border border-slate-200/80 dark:border-[#2A354A] flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
             >
-              <X size={17} />
+              <X size={18} strokeWidth={2.4} />
             </button>
           </div>
         </div>
 
         {/* ================= MESSAGES SCROLL CANVAS ================= */}
-        <div className="flex-1 overflow-y-auto px-3.5 py-4 sm:px-6 space-y-5 overscroll-contain no-scrollbar">
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-4 sm:px-6 space-y-5 overscroll-contain no-scrollbar">
           {/* Empty State / Welcome Screen */}
           {messages.length === 0 && (
-            <div className="py-6 sm:py-12 flex flex-col items-center text-center max-w-lg mx-auto">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-[#3ECF8E] text-white dark:text-[#0A0A0A] flex items-center justify-center mb-3 shadow-lg shadow-emerald-500/20">
-                <Sparkles size={24} />
-              </div>
-              <h2 className="text-base sm:text-lg font-bold text-neutral-900 dark:text-white tracking-tight">
-                Aapke Parivaar Ka AI Assistant
+            <div className="py-4 sm:py-10 flex flex-col items-center text-center max-w-lg mx-auto">
+              <DoxieIcon size={52} className="mb-3 shadow-lg shadow-sky-500/25" />
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight">
+                Namaste! Main Doxie hoon
               </h2>
-              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 max-w-sm leading-relaxed">
-                Aap bol kar ya likh kar apne kisi bhi dastavej (Aadhaar, PAN, Mediclaim, Bill) ki jankari turant nikaal sakte hain.
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm leading-relaxed">
+                Apne parivaar ke documents (Aadhaar, PAN, Bills, Medical) ki details puchein ya app use karne me koi bhi help lein.
               </p>
 
               {/* Prompt Suggestion Chips */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full mt-6 text-left">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full mt-5 text-left">
                 {suggestionCards.map((card, i) => (
                   <button
                     key={i}
                     type="button"
                     onClick={() => handleSend(card.query)}
-                    className="p-3 rounded-2xl border border-neutral-200 dark:border-[#222222] bg-neutral-50/70 hover:bg-neutral-100/80 dark:bg-[#121212] dark:hover:bg-[#181818] transition-all text-left group cursor-pointer active:scale-98"
+                    className="p-3 rounded-2xl border border-slate-200/80 dark:border-[#1E293B] bg-white hover:bg-slate-50 dark:bg-[#121622] dark:hover:bg-[#182030] transition-all text-left group cursor-pointer active:scale-98 shadow-2xs"
                   >
-                    <div className="text-xs font-bold text-neutral-800 dark:text-neutral-200 group-hover:text-emerald-600 dark:group-hover:text-[#3ECF8E] transition-colors flex items-center justify-between">
+                    <div className="text-xs font-bold text-slate-800 dark:text-slate-200 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors flex items-center justify-between">
                       <span>{card.title}</span>
                       <ArrowUp size={12} className="rotate-45 opacity-40 group-hover:opacity-100 transition-opacity" />
                     </div>
-                    <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1 truncate">
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
                       "{card.query}"
                     </div>
                   </button>
@@ -590,30 +617,28 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
                 className={`flex w-full animate-fadeIn ${isUser ? 'justify-end' : 'justify-start'}`}
               >
                 {isUser ? (
-                  <div className="max-w-[85%] sm:max-w-[75%] rounded-3xl rounded-br-sm px-4 py-2.5 bg-neutral-900 text-white dark:bg-white dark:text-black shadow-xs">
+                  <div className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-br-sm px-3.5 sm:px-4 py-2.5 bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 text-white shadow-md shadow-sky-500/15">
                     <p className="text-[14px] sm:text-sm leading-relaxed whitespace-pre-wrap font-medium">
                       {msg.text}
                     </p>
                   </div>
                 ) : (
-                  <div className="flex items-start gap-2.5 sm:gap-3 max-w-[95%] sm:max-w-[88%]">
-                    <div className="w-7 h-7 rounded-full bg-emerald-500 text-white dark:text-black flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 shadow-xs">
-                      <Sparkles size={13} />
-                    </div>
+                  <div className="flex items-start gap-2.5 sm:gap-3 max-w-[96%] sm:max-w-[88%]">
+                    <DoxieIcon size={28} className="mt-0.5 shadow-sm" />
 
-                    <div className="flex-1 space-y-2">
-                      <div className="rounded-3xl rounded-tl-sm px-4 py-3 bg-neutral-100 dark:bg-[#161616] border border-neutral-200/70 dark:border-[#222222] shadow-xs">
+                    <div className="flex-1 min-w-0 space-y-2">
+                      <div className="rounded-2xl rounded-tl-sm px-3.5 sm:px-4 py-3 bg-white dark:bg-[#121622] border border-slate-200/80 dark:border-[#1E293B] shadow-xs">
                         <FormattedMessage text={msg.text} />
                       </div>
 
                       {/* 1-Tap Copyable Value Chip */}
                       {msg.copyableValue && (
-                        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-[#3ECF8E]/10 border border-emerald-200 dark:border-[#3ECF8E]/25 text-emerald-900 dark:text-[#3ECF8E] text-xs font-mono font-bold">
-                          <span>{msg.copyableValue}</span>
+                        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-500/10 border border-sky-200 dark:border-sky-500/30 text-sky-800 dark:text-sky-300 text-xs font-mono font-bold">
+                          <span className="truncate max-w-[200px] sm:max-w-none">{msg.copyableValue}</span>
                           <button
                             type="button"
                             onClick={() => handleCopy(msg.copyableValue)}
-                            className="p-1 rounded-md hover:bg-emerald-100 dark:hover:bg-[#3ECF8E]/20 transition-colors cursor-pointer"
+                            className="p-1 rounded-md hover:bg-sky-100 dark:hover:bg-sky-500/20 transition-colors cursor-pointer shrink-0"
                             title="Copy Value"
                           >
                             {copiedValue === msg.copyableValue ? <Check size={12} /> : <Copy size={12} />}
@@ -621,10 +646,27 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
                         </div>
                       )}
 
+                      {/* 1-Tap App Guide Navigation Button */}
+                      {msg.navigationRoute && (
+                        <div className="pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              navigate(msg.navigationRoute);
+                            }}
+                            className="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl bg-gradient-to-r from-sky-500/10 to-indigo-500/10 hover:from-sky-500/20 hover:to-indigo-500/20 text-sky-700 dark:text-sky-300 border border-sky-300/60 dark:border-sky-500/30 transition-all cursor-pointer active:scale-95"
+                          >
+                            <span>{msg.navigationLabel || 'Open Page'}</span>
+                            <ExternalLink size={12} />
+                          </button>
+                        </div>
+                      )}
+
                       {/* Matched Documents Source Chips */}
                       {msg.matchedDocs && msg.matchedDocs.length > 0 && (
                         <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                          <span className="text-[10px] uppercase font-bold text-neutral-400">Source:</span>
+                          <span className="text-[10px] uppercase font-bold text-slate-400">Source:</span>
                           {msg.matchedDocs.map((doc, idx) => (
                             <button
                               key={doc.id || idx}
@@ -633,10 +675,10 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
                                 onClose();
                                 navigate(`/vault/documents/${doc.id}`);
                               }}
-                              className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-neutral-100 dark:bg-[#1E1E1E] text-neutral-700 dark:text-neutral-300 hover:text-emerald-600 dark:hover:text-[#3ECF8E] border border-neutral-200 dark:border-[#2A2A2A] transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-white dark:bg-[#182030] text-slate-700 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-400 border border-slate-200 dark:border-[#1E293B] transition-colors cursor-pointer"
                             >
-                              <FileText size={11} className="text-emerald-500" />
-                              <span className="truncate max-w-[160px]">{doc.title}</span>
+                              <FileText size={11} className="text-sky-500" />
+                              <span className="truncate max-w-[150px]">{doc.title}</span>
                               <ExternalLink size={10} className="opacity-60" />
                             </button>
                           ))}
@@ -648,17 +690,17 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
                         <button
                           type="button"
                           onClick={() => handleCopy(msg.text, msg.id)}
-                          className="inline-flex items-center gap-1 text-[11px] text-neutral-400 hover:text-neutral-700 dark:text-neutral-500 dark:hover:text-neutral-300 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-300 transition-colors cursor-pointer"
                         >
                           {copiedMsgId === msg.id ? (
                             <>
-                              <Check size={12} className="text-emerald-500" />
+                              <Check size={12} className="text-sky-500" />
                               <span>Copied</span>
                             </>
                           ) : (
                             <>
                               <Copy size={12} />
-                              <span>Copy text</span>
+                              <span>Copy</span>
                             </>
                           )}
                         </button>
@@ -669,19 +711,19 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
                           onClick={() => handleSpeakMessage(msg.text, msg.id)}
                           className={`inline-flex items-center gap-1 text-[11px] transition-colors cursor-pointer ${
                             speakingMsgId === msg.id
-                              ? 'text-emerald-600 dark:text-[#3ECF8E] font-bold'
-                              : 'text-neutral-400 hover:text-neutral-700 dark:text-neutral-500 dark:hover:text-neutral-300'
+                              ? 'text-sky-600 dark:text-sky-400 font-bold'
+                              : 'text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-300'
                           }`}
                         >
                           {speakingMsgId === msg.id ? (
                             <>
                               <Square size={11} className="fill-current text-red-500" />
-                              <span className="text-red-500">Stop speaking</span>
+                              <span className="text-red-500">Stop</span>
                             </>
                           ) : (
                             <>
                               <Volume2 size={12} />
-                              <span>Suniye (Listen)</span>
+                              <span>Listen</span>
                             </>
                           )}
                         </button>
@@ -697,17 +739,15 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
           {loading && (
             <div className="w-full space-y-2 animate-fadeIn pl-1">
               <div className="flex items-center gap-2 mb-1">
-                <div className="w-5 h-5 rounded-full bg-emerald-500 text-white dark:text-black flex items-center justify-center text-[9px] font-bold">
-                  AI
-                </div>
-                <span className="text-[11px] font-semibold text-neutral-400 dark:text-neutral-500">
-                  Dastavej AI searching vault...
+                <DoxieIcon size={24} className="shadow-xs animate-pulse" />
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Doxie is thinking...
                 </span>
               </div>
-              <div className="pl-7 flex items-center gap-1.5 py-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" style={{ animationDelay: '0ms' }} />
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" style={{ animationDelay: '200ms' }} />
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" style={{ animationDelay: '400ms' }} />
+              <div className="pl-8 flex items-center gap-1.5 py-1">
+                <span className="w-2 h-2 rounded-full bg-sky-500 animate-pulse" style={{ animationDelay: '0ms' }} />
+                <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" style={{ animationDelay: '200ms' }} />
+                <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" style={{ animationDelay: '400ms' }} />
               </div>
             </div>
           )}
@@ -716,67 +756,63 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
         </div>
 
         {/* ================= CHATGPT-GRADE INPUT CAPSULE (MOBILE KEYBOARD OPTIMIZED) ================= */}
-        <div className="shrink-0 border-t border-neutral-100 dark:border-[#1A1A1A] bg-white/95 dark:bg-[#0A0A0A]/95 backdrop-blur-md p-2.5 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="shrink-0 border-t border-slate-200/80 dark:border-[#1E293B] bg-white/95 dark:bg-[#0B0F19]/95 backdrop-blur-md p-2.5 sm:p-4 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
           {/* Active Voice Waveform HUD Banner */}
           {isRecording && (
-            <div className="mb-2.5 p-2.5 rounded-2xl bg-gradient-to-r from-red-500/10 via-emerald-500/10 to-teal-500/10 border border-emerald-500/30 flex items-center justify-between animate-fadeIn">
+            <div className="mb-2 p-2.5 rounded-2xl bg-gradient-to-r from-red-500/10 via-sky-500/10 to-indigo-500/10 border border-sky-500/30 flex items-center justify-between animate-fadeIn">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping shrink-0" />
-                <div className="flex items-center gap-1 text-xs font-bold text-neutral-800 dark:text-neutral-200">
+                <div className="flex items-center gap-1 text-xs font-bold text-slate-800 dark:text-slate-200">
                   <span>Listening... {formatTimer(recordingSeconds)}</span>
-                  <span className="text-[10px] font-mono text-emerald-600 dark:text-[#3ECF8E] ml-1">
+                  <span className="text-[10px] font-mono text-sky-600 dark:text-sky-400 ml-1">
                     ({voiceLang === 'hi-IN' ? 'हिन्दी' : 'English'})
                   </span>
                 </div>
                 {speechInterim && (
-                  <span className="text-xs text-neutral-500 truncate max-w-[140px] italic">
+                  <span className="text-xs text-slate-500 truncate max-w-[120px] italic">
                     "{speechInterim}"
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={stopSpeechRecognition}
-                  className="px-2.5 py-1 rounded-xl bg-neutral-200 dark:bg-[#202020] text-neutral-700 dark:text-neutral-300 text-xs font-bold hover:bg-neutral-300 dark:hover:bg-[#2A2A2A] transition-colors cursor-pointer"
-                >
-                  Done
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={stopSpeechRecognition}
+                className="px-2.5 py-1 rounded-xl bg-slate-200 dark:bg-[#182030] text-slate-700 dark:text-slate-300 text-xs font-bold hover:bg-slate-300 dark:hover:bg-[#222c42] transition-colors cursor-pointer"
+              >
+                Done
+              </button>
             </div>
           )}
 
           {/* ChatGPT Capsule Input Pill */}
-          <div className="w-full rounded-[26px] border border-neutral-300/80 dark:border-[#2C2C2E] bg-neutral-50/90 dark:bg-[#141414] focus-within:border-emerald-500 dark:focus-within:border-[#3ECF8E] focus-within:bg-white dark:focus-within:bg-[#0D0D0D] focus-within:shadow-lg focus-within:shadow-emerald-500/5 p-1.5 pl-3 sm:pl-4 flex items-end gap-1.5 transition-all">
-            {/* Auto-Expanding Textarea (16px font to prevent mobile zoom) */}
+          <div className="w-full rounded-[24px] border border-slate-300/90 dark:border-[#1E293B] bg-slate-50 dark:bg-[#121622] focus-within:border-sky-500 dark:focus-within:border-sky-500/60 focus-within:bg-white dark:focus-within:bg-[#141A29] focus-within:shadow-lg focus-within:shadow-sky-500/10 p-1.5 pl-3.5 sm:pl-4 flex items-end gap-1.5 transition-all">
+            {/* Auto-Expanding Textarea (16px font prevents iOS Safari zoom) */}
             <textarea
               ref={textareaRef}
               rows={1}
-              placeholder={isRecording ? "Listening to your voice... bol rahe hain..." : "Message Vault AI... (bol kar ya likh kar puchiye)"}
+              placeholder={isRecording ? "Listening... bol rahe hain..." : "Message Doxie... (docs ya app help puchiye)"}
               value={query}
               onChange={handleTextareaInput}
               onKeyDown={handleKeyDown}
               disabled={loading}
-              className="w-full bg-transparent outline-none text-[16px] sm:text-sm text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 resize-none max-h-28 py-2 font-normal leading-relaxed"
+              className="w-full bg-transparent outline-none text-[16px] sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none max-h-24 sm:max-h-28 py-2 font-normal leading-relaxed"
             />
 
             {/* Right Action Buttons: Voice Mic + Send Arrow */}
             <div className="flex items-center gap-1 shrink-0 pb-0.5">
-              {/* Mic / Voice Recording Button */}
               <button
                 type="button"
                 onClick={handleToggleVoice}
-                title={isRecording ? "Stop Listening" : "Speak your query (Hindi ya English me bole)"}
+                title={isRecording ? "Stop Listening" : "Speak your query (Hindi ya English)"}
                 className={`w-9 h-9 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
                   isRecording
                     ? 'bg-red-500 text-white animate-pulse shadow-md shadow-red-500/30'
-                    : 'text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white hover:bg-neutral-200/60 dark:hover:bg-[#222]'
+                    : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-[#182030]'
                 }`}
               >
                 {isRecording ? <MicOff size={16} /> : <Mic size={17} />}
               </button>
 
-              {/* Send Button (Always minimum 38px for touch ergonomics on phones) */}
               <button
                 type="button"
                 onClick={() => handleSend()}
@@ -785,7 +821,7 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
                 className={`w-9 h-9 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
                   query.trim() && !loading
                     ? 'bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white active:scale-95 shadow-md shadow-sky-500/25 border border-sky-400/30'
-                    : 'bg-neutral-200 dark:bg-[#202020] text-neutral-400 dark:text-neutral-600 cursor-not-allowed'
+                    : 'bg-slate-200 dark:bg-[#182030] text-slate-400 dark:text-slate-600 cursor-not-allowed'
                 }`}
               >
                 <ArrowUp size={17} strokeWidth={2.6} />
@@ -793,8 +829,8 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
             </div>
           </div>
 
-          <div className="text-center text-[10px] text-neutral-400 dark:text-neutral-500 mt-1.5 font-normal select-none truncate">
-            Vault AI answers from your encrypted family documents • Tap mic to speak
+          <div className="text-center text-[10px] text-slate-400 dark:text-slate-500 mt-1.5 font-normal select-none truncate">
+            Doxie • Encrypted Family Vault &amp; App Guide
           </div>
         </div>
       </div>

@@ -176,7 +176,7 @@ export default function EditMemberModal({ isOpen, onClose, member, onMemberUpdat
         </div>
 
         {/* Fixed Header */}
-        <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-100 dark:border-[#1E293B] shrink-0">
+        <div className="flex items-center justify-between px-3.5 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-[#1E293B] shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-sky-500/10 text-emerald-600 dark:text-sky-400 flex items-center justify-center border border-emerald-100 dark:border-sky-500/20 shrink-0">
               <User size={20} />
@@ -202,7 +202,7 @@ export default function EditMemberModal({ isOpen, onClose, member, onMemberUpdat
         {/* Form Container */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden min-h-0">
           {/* Scrollable Form Body */}
-          <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
+          <div className="flex-1 overflow-y-auto px-3.5 sm:px-6 py-3.5 sm:py-4 space-y-3.5 sm:space-y-4">
             {error && (
               <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/40 text-red-700 dark:text-red-400 text-xs font-semibold flex items-center gap-2">
                 <AlertCircle size={16} className="shrink-0" />

@@ -46,6 +46,10 @@ import {
 import { useTheme } from '../context/ThemeContext';
 import JoinFamilyModal from '../components/common/JoinFamilyModal';
 import PersonalKycPromptModal from '../components/common/PersonalKycPromptModal';
+import {
+  getMemberEssentialStatus,
+  getFamilyEssentialSummary,
+} from '../utils/essentialDocs';
 import SendPushModal from '../components/common/SendPushModal';
 import DashboardSkeleton from '../components/common/DashboardSkeleton';
 import { usePushNotification } from '../context/PushNotificationContext';
@@ -78,10 +82,9 @@ export default function DashboardPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [revealedIds, setRevealedIds] = useState(new Set());
   const [selectedLocation, setSelectedLocation] = useState('ALL');
-  const [showKycDetails, setShowKycDetails] = useState(true);
+  const [showKycDetails, setShowKycDetails] = useState(false);
   const [isPushBannerDismissed, setIsPushBannerDismissed] = useState(false);
   const [isPersonalKycBannerDismissed, setIsPersonalKycBannerDismissed] = useState(false);
-  const [mobileTab, setMobileTab] = useState('ids'); // 'ids' | 'alerts' | 'folders'
 
   useEffect(() => {
     loadDashboard();
@@ -273,96 +276,38 @@ export default function DashboardPage() {
     return Math.min(score, 100);
   }, [documents, idCards, members]);
 
-  // Robust KYC document matcher
-  const matchKyc = (docList) => {
-    const list = docList || [];
-    const hasAadhaar = list.some(d => {
-      const text = `${d.title || ''} ${d.category || ''} ${d.originalFileName || ''} ${d.tags?.join(' ') || ''}`.toLowerCase();
-      const num = (d.documentNumber || '').replace(/\s+/g, '');
-      return text.includes('aadhaar') || text.includes('adhar') || text.includes('uidai') || text.includes('uid') || /^\d{12}$/.test(num);
-    });
-
-    const hasPan = list.some(d => {
-      const text = `${d.title || ''} ${d.category || ''} ${d.originalFileName || ''} ${d.tags?.join(' ') || ''}`.toLowerCase();
-      const num = (d.documentNumber || '').trim().toUpperCase();
-      return text.includes('pan') || text.includes('nsdl') || text.includes('uti') || /^[A-Z]{5}\d{4}[A-Z]$/.test(num);
-    });
-
-    const hasLicenseOrVoter = list.some(d => {
-      const text = `${d.title || ''} ${d.category || ''} ${d.originalFileName || ''} ${d.tags?.join(' ') || ''}`.toLowerCase();
-      const isMed = /\b(prescription|hospital|clinic|doctor|medicine|dawai|parchi|parcha|discharge|health|medical|mediclaim|ayushman|abha)\b/i.test(text);
-      if (isMed) return false;
-      return text.includes('voter') || text.includes('election') || text.includes('epic') || /\b(driving licen[cs]e|driver licen[cs]e|driving|\bdl\b|\brc\b|vehicle rc|passport)\b/i.test(text);
-    });
-
-    const hasHealth = list.some(d => {
-      const text = `${d.title || ''} ${d.category || ''} ${d.originalFileName || ''} ${d.tags?.join(' ') || ''}`.toLowerCase();
-      return text.includes('health') || text.includes('ayushman') || text.includes('mediclaim') || text.includes('abha') || text.includes('insurance') || text.includes('pmjay') || text.includes('policy');
-    });
-
-    return { hasAadhaar, hasPan, hasLicenseOrVoter, hasHealth };
-  };
-
-  // Essential Indian KYC / Basic IDs Onboarding Tracker
+  // Essential Indian KYC / Basic IDs Onboarding Tracker (True Family Rollup for ALL, Age-Smart for Single Member)
   const kycStatus = useMemo(() => {
-    const targetDocs = selectedMemberId === 'ALL'
-      ? documents
-      : documents.filter(d => (d.assignedMember?._id || d.assignedMemberId || d.uploaderId)?.toString() === selectedMemberId.toString());
-
-    const { hasAadhaar, hasPan, hasLicenseOrVoter, hasHealth } = matchKyc(targetDocs);
-
-    const items = [
-      {
-        id: 'aadhaar',
-        title: 'Aadhaar Card',
-        badge: '🇮🇳 Aadhaar (UIDAI)',
-        done: hasAadhaar,
-        icon: '🪪',
-        category: 'ID Cards',
-        desc: 'Essential 12-digit identity & biometric address KYC',
-      },
-      {
-        id: 'pan',
-        title: 'PAN Card',
-        badge: '🔵 PAN Card',
-        done: hasPan,
-        icon: '💼',
-        category: 'ID Cards',
-        desc: 'Permanent Account Number for bank accounts & taxes',
-      },
-      {
-        id: 'dl_voter',
-        title: 'Driving License / Voter ID',
-        badge: '🚗 DL or Voter ID',
-        done: hasLicenseOrVoter,
-        icon: '🚗',
-        category: 'ID Cards',
-        desc: 'Official photo ID & transport address verification',
-      },
-      {
-        id: 'health',
-        title: 'Health / Ayushman Card',
-        badge: '🏥 ABHA / Health Card',
-        done: hasHealth,
-        icon: '🏥',
-        category: 'Medical Records',
-        desc: 'Cashless hospital admission & Mediclaim coverage',
-      },
-    ];
-
-    const completedCount = items.filter(i => i.done).length;
-    const progressPercent = Math.round((completedCount / items.length) * 100);
-    const isComplete = completedCount === items.length;
-
-    return { items, completedCount, total: items.length, progressPercent, isComplete };
-  }, [documents, selectedMemberId]);
+    if (selectedMemberId === 'ALL') {
+      return getFamilyEssentialSummary(members, documents);
+    }
+    const memberObj = members.find((m) => m._id?.toString() === selectedMemberId?.toString());
+    const targetDocs = documents.filter(
+      (d) => (d.assignedMember?._id || d.assignedMemberId || d.uploaderId)?.toString() === selectedMemberId.toString()
+    );
+    return {
+      ...getMemberEssentialStatus(memberObj, targetDocs),
+      isFamilyRollup: false,
+      memberBreakdown: [],
+      householdItems: [],
+    };
+  }, [documents, members, selectedMemberId]);
 
   const handleKycReminderWhatsApp = () => {
-    const missing = kycStatus.items.filter(i => !i.done).map(i => i.title).join(', ');
-    const memberName = selectedMemberId === 'ALL'
-      ? (family?.name || 'Hamari Family')
-      : (members.find(m => m._id === selectedMemberId)?.name || 'Family Member');
-    const msg = `Namaste! Dastavej par ${memberName} ke essential documents missing hain: ${missing}.\nKripya apne safe vault me inko jald upload karein ya photo bhejein taaki emergency me sabhi IDs ready rahein.`;
+    let msg = '';
+    if (selectedMemberId === 'ALL' && kycStatus.memberBreakdown?.length > 0) {
+      const pendingLines = kycStatus.memberBreakdown
+        .filter((m) => !m.isComplete)
+        .map((m) => `• ${m.firstName}: ${m.missing.map((x) => x.title).join(', ')}`)
+        .join('\n');
+      msg = `Namaste! Dastavej par hamari family ke ye essential documents pending hain:\n${pendingLines}\n\nKripya inko upload karein taaki emergency me sabhi IDs ready rahein.`;
+    } else {
+      const missing = (kycStatus.missing || kycStatus.items.filter((i) => !i.done)).map((i) => i.title).join(', ');
+      const memberName = selectedMemberId === 'ALL'
+        ? (family?.name || 'Hamari Family')
+        : (members.find((m) => m._id === selectedMemberId)?.name || 'Family Member');
+      msg = `Namaste! Dastavej par ${memberName} ke essential documents missing hain: ${missing}.\nKripya apne safe vault me inko jald upload karein taaki emergency me sabhi IDs ready rahein.`;
+    }
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
   };
 
@@ -374,7 +319,7 @@ export default function DashboardPage() {
     );
   }, [user]);
 
-  // Personal KYC Status specifically for the logged-in user
+  // Personal KYC Status specifically for the logged-in user (Age-Smart)
   const myPersonalKycStatus = useMemo(() => {
     const myId = user?._id || user?.id;
     if (!myId) {
@@ -386,54 +331,7 @@ export default function DashboardPage() {
       return docMemberId?.toString() === myId.toString();
     });
 
-    const { hasAadhaar, hasPan, hasLicenseOrVoter, hasHealth } = matchKyc(myDocs);
-
-    const items = [
-      {
-        id: 'aadhaar',
-        title: 'Aadhaar Card',
-        badge: '🇮🇳 Aadhaar (UIDAI)',
-        done: hasAadhaar,
-        icon: '🪪',
-        category: 'ID Cards',
-      },
-      {
-        id: 'pan',
-        title: 'PAN Card',
-        badge: '🔵 PAN Card',
-        done: hasPan,
-        icon: '💼',
-        category: 'ID Cards',
-      },
-      {
-        id: 'dl_voter',
-        title: 'Driving License / Voter ID',
-        badge: '🚗 DL or Voter ID',
-        done: hasLicenseOrVoter,
-        icon: '🚗',
-        category: 'ID Cards',
-      },
-      {
-        id: 'health',
-        title: 'Health / Ayushman Card',
-        badge: '🏥 ABHA / Health Card',
-        done: hasHealth,
-        icon: '🏥',
-        category: 'Medical Records',
-      },
-    ];
-
-    const missing = items.filter((i) => !i.done);
-    const completedCount = items.filter((i) => i.done).length;
-    const isComplete = missing.length === 0;
-
-    return {
-      isComplete,
-      missing,
-      completedCount,
-      total: items.length,
-      items,
-    };
+    return getMemberEssentialStatus(user, myDocs);
   }, [documents, user]);
 
   // Quick 4-Category Counts (Pehchaan, Health, Bank & Property, Gadi & Bills)
@@ -491,13 +389,13 @@ export default function DashboardPage() {
     setIsPersonalKycModalOpen(false);
   };
 
-  // Helper to check KYC status for any member
+  // Helper to check age-smart KYC status for any member
   const getMemberKycStatus = (memberId) => {
+    const memberObj = members.find((m) => m._id?.toString() === memberId?.toString());
     const memberDocs = documents.filter(
       (d) => (d.assignedMember?._id || d.assignedMemberId || d.uploaderId)?.toString() === memberId?.toString()
     );
-    const { hasAadhaar, hasPan, hasLicenseOrVoter, hasHealth } = matchKyc(memberDocs);
-    return Boolean(hasAadhaar && hasPan && hasLicenseOrVoter && hasHealth);
+    return getMemberEssentialStatus(memberObj, memberDocs).isComplete;
   };
 
   // Card theme helper
@@ -589,14 +487,14 @@ export default function DashboardPage() {
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-sky-500/10 rounded-full blur-3xl pointer-events-none" />
 
       {/* ================= 1. HEADER & PERSONA SWITCHER ================= */}
-      <div className="relative z-10 bg-white dark:bg-[#121622] rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-[#1E293B] shadow-sm dark:shadow-md transition-colors space-y-4">
+      <div className="relative z-10 bg-white dark:bg-[#121622] rounded-2xl p-3 sm:p-5 border border-slate-200 dark:border-[#1E293B] shadow-sm dark:shadow-md transition-colors space-y-3 sm:space-y-4">
         {/* Top Bar: Family Name + Status + Quick Desktop Buttons */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
           <div className="min-w-0">
             <div className="flex items-center justify-between sm:justify-start gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2.5 h-2.5 rounded-full bg-sky-500 animate-pulse shrink-0" />
-                <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white truncate">
+                <h1 className="text-base sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white truncate">
                   {family?.name || `${user?.name?.split(' ')[0] || 'Family'}'s Vault`}
                 </h1>
                 <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-400 border border-sky-200 dark:border-sky-500/20">
@@ -613,10 +511,10 @@ export default function DashboardPage() {
                 title="Hospital Ready Emergency Health Card"
               >
                 <HeartPulse size={13} className="text-red-500" />
-                <span className="text-[11px] font-mono">Emergency</span>
+                <span className="text-[11px] font-mono">SOS</span>
               </button>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+            <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
               All your family's vital documents, organized and instantly accessible.
             </p>
           </div>
@@ -666,8 +564,8 @@ export default function DashboardPage() {
               <span className="w-5 h-5 rounded-full bg-white/20 text-white flex items-center justify-center text-[10px] font-bold">
                 ★
               </span>
-              <span>All Documents</span>
-              <span className="text-[10px] opacity-75 font-mono">({documents.length})</span>
+              <span>All</span>
+              <span className="hidden sm:inline text-[10px] opacity-75 font-mono">({documents.length})</span>
             </button>
 
             {/* Individual Member Story Pills */}
@@ -683,7 +581,7 @@ export default function DashboardPage() {
                   key={member._id}
                   type="button"
                   onClick={() => setSelectedMemberId(member._id)}
-                  className={`flex items-center gap-2 px-2.5 py-1 rounded-full border text-xs font-semibold shrink-0 transition-all cursor-pointer ${
+                  className={`flex items-center gap-1.5 sm:gap-2 px-2.5 py-1 rounded-full border text-xs font-semibold shrink-0 transition-all cursor-pointer ${
                     isSelected
                       ? 'border-sky-500 bg-sky-50 dark:bg-sky-500/15 text-sky-900 dark:text-sky-300 ring-2 ring-sky-500/30 shadow-xs'
                       : 'bg-slate-50 dark:bg-[#0B0F19] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-[#1E293B] hover:border-slate-300 dark:hover:border-slate-600'
@@ -705,14 +603,14 @@ export default function DashboardPage() {
                       title={isMemberKycDone ? 'Essential IDs Uploaded' : 'IDs Pending'}
                     />
                   </div>
-                  <span className="truncate max-w-[100px]">{member.name?.split(' ')[0] || 'Member'}</span>
+                  <span className="truncate max-w-[80px] sm:max-w-[100px]">{member.name?.split(' ')[0] || 'Member'}</span>
                   {member.bloodGroup && (
-                    <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-400 font-bold">
+                    <span className="hidden sm:inline text-[9px] font-mono px-1 py-0.2 rounded bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-400 font-bold">
                       {member.bloodGroup}
                     </span>
                   )}
                   <span
-                    className={`text-[9px] px-1.5 py-0.5 rounded-full font-mono font-bold ${
+                    className={`hidden sm:inline text-[9px] px-1.5 py-0.5 rounded-full font-mono font-bold ${
                       isMemberKycDone
                         ? 'bg-sky-100 dark:bg-sky-500/20 text-sky-800 dark:text-sky-300'
                         : 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300'
@@ -720,7 +618,7 @@ export default function DashboardPage() {
                   >
                     {isMemberKycDone ? 'Ready' : 'Pending'}
                   </span>
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+                  <span className="hidden sm:inline text-[10px] text-slate-400 dark:text-slate-500 font-mono">
                     ({memberDocCount})
                   </span>
                 </button>
@@ -769,54 +667,44 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* ================= MOBILE SEGMENTED COCKPIT SWITCHER (< 768px) ================= */}
-      <div className="relative z-10 md:hidden flex items-center p-1 rounded-2xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200/80 dark:border-[#1E293B] gap-1 shadow-2xs select-none">
-        <button
-          type="button"
-          onClick={() => setMobileTab('ids')}
-          className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-            mobileTab === 'ids'
-              ? 'bg-white dark:bg-[#182030] text-slate-900 dark:text-sky-400 shadow-xs border border-slate-200/60 dark:border-sky-500/30'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
-          }`}
+      {/* ================= MOBILE COMPACT CATEGORY PILLS (< 768px) ================= */}
+      <div className="relative z-10 md:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 -mx-1 px-1">
+        <Link
+          to={`/vault?category=${encodeURIComponent('ID Cards')}${selectedMemberId !== 'ALL' ? `&member=${selectedMemberId}` : ''}`}
+          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-[#121622] border border-slate-200 dark:border-[#1E293B] text-xs font-bold text-slate-800 dark:text-slate-200 shadow-2xs"
         >
-          <CreditCard size={14} className={mobileTab === 'ids' ? 'text-sky-500 dark:text-sky-400' : ''} />
-          <span>Quick IDs</span>
-          <span className="text-[10px] opacity-75 font-mono">({idCards.length})</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setMobileTab('alerts')}
-          className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-            mobileTab === 'alerts'
-              ? 'bg-white dark:bg-[#182030] text-slate-900 dark:text-sky-400 shadow-xs border border-slate-200/60 dark:border-sky-500/30'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
-          }`}
+          <span>🪪</span>
+          <span>IDs</span>
+          <span className="text-[10px] font-mono text-sky-500">({categoryCounts.idCount})</span>
+        </Link>
+        <Link
+          to={`/vault?category=${encodeURIComponent('Medical & Health')}${selectedMemberId !== 'ALL' ? `&member=${selectedMemberId}` : ''}`}
+          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-[#121622] border border-slate-200 dark:border-[#1E293B] text-xs font-bold text-slate-800 dark:text-slate-200 shadow-2xs"
         >
-          <Clock size={14} className={mobileTab === 'alerts' ? 'text-sky-500 dark:text-sky-400' : ''} />
-          <span>Alerts</span>
-          {expiringDocs.length > 0 && (
-            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setMobileTab('folders')}
-          className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-            mobileTab === 'folders'
-              ? 'bg-white dark:bg-[#182030] text-slate-900 dark:text-sky-400 shadow-xs border border-slate-200/60 dark:border-sky-500/30'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
-          }`}
+          <span>🏥</span>
+          <span>Medical</span>
+          <span className="text-[10px] font-mono text-rose-500">({categoryCounts.healthCount})</span>
+        </Link>
+        <Link
+          to={`/vault?category=${encodeURIComponent('Bank & Property')}${selectedMemberId !== 'ALL' ? `&member=${selectedMemberId}` : ''}`}
+          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-[#121622] border border-slate-200 dark:border-[#1E293B] text-xs font-bold text-slate-800 dark:text-slate-200 shadow-2xs"
         >
-          <FolderOpen size={14} className={mobileTab === 'folders' ? 'text-sky-500 dark:text-sky-400' : ''} />
-          <span>Folders</span>
-        </button>
+          <span>🏦</span>
+          <span>Bank</span>
+          <span className="text-[10px] font-mono text-blue-500">({categoryCounts.bankCount})</span>
+        </Link>
+        <Link
+          to={`/vault?category=${encodeURIComponent('Vehicles & Transport')}${selectedMemberId !== 'ALL' ? `&member=${selectedMemberId}` : ''}`}
+          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-[#121622] border border-slate-200 dark:border-[#1E293B] text-xs font-bold text-slate-800 dark:text-slate-200 shadow-2xs"
+        >
+          <span>🚗</span>
+          <span>Vehicle</span>
+          <span className="text-[10px] font-mono text-amber-500">({categoryCounts.billsCount})</span>
+        </Link>
       </div>
 
-      {/* ================= 3. 4 BIG VISUAL FAMILY CATEGORIES (DESKTOP: ALWAYS VISIBLE | MOBILE: IN FOLDERS TAB) ================= */}
-      <div className={`relative z-10 grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3.5 ${mobileTab === 'folders' ? 'grid' : 'hidden md:grid'}`}>
+      {/* ================= 3. 4 BIG VISUAL FAMILY CATEGORIES (DESKTOP/TABLET >= 768px) ================= */}
+      <div className="relative z-10 hidden md:grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3.5">
         {/* Category 1: Identity Cards */}
         <Link
           to={`/vault?category=${encodeURIComponent('ID Cards')}${selectedMemberId !== 'ALL' ? `&member=${selectedMemberId}` : ''}`}
@@ -910,8 +798,8 @@ export default function DashboardPage() {
         </Link>
       </div>
 
-      {/* ================= GENTLE ALERT CHIPS (DESKTOP: ALWAYS | MOBILE: IN ALERTS TAB) ================= */}
-      <div className={`relative z-10 space-y-2 ${mobileTab === 'alerts' ? 'block' : 'hidden md:block'}`}>
+      {/* ================= GENTLE ALERT CHIPS (CLEAN VERTICAL FLOW) ================= */}
+      <div className="relative z-10 space-y-2">
         {/* Push Notification Opt-in Chip */}
         {isSupported && !isSubscribed && permission === 'default' && !isPushBannerDismissed && (
           <div className="bg-sky-500/10 border border-sky-500/20 rounded-xl p-2.5 sm:p-3 flex items-center justify-between gap-2.5 text-xs text-slate-800 dark:text-slate-200 animate-fadeIn">
@@ -1059,10 +947,47 @@ export default function DashboardPage() {
             />
           </div>
 
-          {/* Collapsible 4 Checklist Cards */}
+          {/* Collapsible Checklist: Member Breakdown (when All) + Personal / Household Cards */}
           {showKycDetails && (
-            <div className="mt-3.5 pt-3 border-t border-slate-100 dark:border-[#1E293B] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 animate-fadeIn">
-              {kycStatus.items.map(item => (
+            <div className="mt-3.5 pt-3 border-t border-slate-100 dark:border-[#1E293B] space-y-3 animate-fadeIn">
+              {/* When ALL is selected: Show Member-wise Readiness Pills */}
+              {kycStatus.isFamilyRollup && kycStatus.memberBreakdown?.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    Member-Wise Essential Readiness (Tap member to view missing)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {kycStatus.memberBreakdown.map((mb) => (
+                      <button
+                        key={mb.memberId}
+                        type="button"
+                        onClick={() => setSelectedMemberId(mb.memberId)}
+                        className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border flex items-center gap-1.5 cursor-pointer transition-all ${
+                          mb.isComplete
+                            ? 'bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-200 dark:border-sky-500/30'
+                            : 'bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
+                        }`}
+                      >
+                        <span>{mb.firstName}</span>
+                        <span className="font-mono text-[10px]">
+                          {mb.completedCount}/{mb.total}
+                        </span>
+                        {mb.isComplete && <CheckCircle2 size={11} />}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Checklist Cards (Personal Essential when member selected, or Household Common Papers when ALL) */}
+              <div>
+                {kycStatus.isFamilyRollup && (
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1.5">
+                    Common Ghar Essential Papers
+                  </div>
+                )}
+                <div className={`grid grid-cols-1 sm:grid-cols-2 ${kycStatus.items.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-2.5`}>
+                  {kycStatus.items.map(item => (
                 <div
                   key={item.id}
                   className={`p-3 rounded-xl border flex flex-col justify-between transition-all ${
@@ -1112,6 +1037,8 @@ export default function DashboardPage() {
                   </div>
                 </div>
               ))}
+                </div>
+              </div>
             </div>
           )}
         </div>
@@ -1122,7 +1049,7 @@ export default function DashboardPage() {
         {/* ================= LEFT MAIN COLUMN (Col 1 to 7) ================= */}
         <div className="lg:col-span-7 space-y-4 sm:space-y-5">
           {/* Bento: The Indian Digital Wallet (Apple Wallet Style Snap Carousel on Mobile, Grid on Desktop) */}
-          <div className={`space-y-2.5 ${mobileTab === 'ids' ? 'block' : 'hidden md:block'}`}>
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <CreditCard size={16} className="text-sky-500 dark:text-sky-400" />
@@ -1258,7 +1185,7 @@ export default function DashboardPage() {
           </div>
 
           {/* Bento: Recent Documents & Activity List */}
-          <div className={`bg-white dark:bg-[#121622] rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-[#1E293B] shadow-sm space-y-3 transition-colors ${mobileTab === 'ids' ? 'block' : 'hidden md:block'}`}>
+          <div className="bg-white dark:bg-[#121622] rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-[#1E293B] shadow-sm space-y-3 transition-colors">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1340,7 +1267,7 @@ export default function DashboardPage() {
         {/* ================= RIGHT UTILITY COLUMN (Col 8 to 12) ================= */}
         <div className="lg:col-span-5 space-y-4 sm:space-y-5">
           {/* Bento: Physical Paper Locator (Home Almirah / Locker Tracker) */}
-          <div className={`bg-white dark:bg-[#121622] rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-[#1E293B] shadow-sm space-y-3 transition-colors ${mobileTab === 'folders' ? 'block' : 'hidden md:block'}`}>
+          <div className="hidden md:block bg-white dark:bg-[#121622] rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-[#1E293B] shadow-sm space-y-3 transition-colors">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Box size={16} className="text-amber-600 dark:text-amber-400" />
@@ -1392,7 +1319,7 @@ export default function DashboardPage() {
           </div>
 
           {/* Bento: Family Vault Hub & Invite Code */}
-          <div className={`bg-white dark:bg-[#121622] rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-[#1E293B] shadow-sm space-y-3.5 transition-colors ${mobileTab === 'folders' ? 'block' : 'hidden md:block'}`}>
+          <div className="hidden md:block bg-white dark:bg-[#121622] rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-[#1E293B] shadow-sm space-y-3.5 transition-colors">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <UserPlus size={16} className="text-sky-500 dark:text-sky-400" />
@@ -1456,7 +1383,7 @@ export default function DashboardPage() {
           </div>
 
           {/* Bento: Vault Health & Free Tier Storage Gauge */}
-          <div className={`bg-white dark:bg-[#121622] rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-[#1E293B] shadow-sm space-y-3 transition-colors ${mobileTab === 'folders' ? 'block' : 'hidden md:block'}`}>
+          <div className="hidden md:block bg-white dark:bg-[#121622] rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-[#1E293B] shadow-sm space-y-3 transition-colors">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <HardDrive size={16} className="text-sky-500 dark:text-sky-400" />

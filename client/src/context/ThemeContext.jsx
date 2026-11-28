@@ -86,10 +86,10 @@ export const ThemeProvider = ({ children }) => {
       // Ignore
     }
 
-    // Dynamic Live Favicon Switcher based on Active Theme
+    // Keep favicon aligned with Midnight Sky-Indigo theme
     const favicon = document.getElementById('app-favicon') || document.querySelector("link[rel*='icon']");
     if (favicon) {
-      favicon.href = accentColor === 'blue' ? '/favicon-blue.svg' : '/favicon-emerald.svg';
+      favicon.href = '/favicon-blue.svg';
     }
 
     // Dynamic Theme Color for Mobile Browser Address Bar

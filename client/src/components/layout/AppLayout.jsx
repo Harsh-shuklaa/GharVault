@@ -36,6 +36,7 @@ import AskVaultAIModal from '../common/AskVaultAIModal';
 import AskVaultAIFloatingButton from '../common/AskVaultAIFloatingButton';
 import NotificationsDropdown from '../common/NotificationsDropdown';
 import DastavejLogo from '../common/DastavejLogo';
+import DoxieIcon from '../common/DoxieIcon';
 import { api } from '../../lib/api';
 
 export default function AppLayout() {
@@ -398,7 +399,7 @@ export default function AppLayout() {
       </aside>
 
       {/* ================= MAIN CONTENT WRAPPER ================= */}
-      <div className="ml-0 md:ml-16 min-h-screen flex flex-col pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-8 transition-all duration-200 overflow-x-hidden">
+      <div className="ml-0 md:ml-16 min-h-screen flex flex-col transition-all duration-200 overflow-x-hidden">
         {/* Fixed Topbar with iPhone Notch Safe Area Support */}
         <header className="fixed top-0 left-0 md:left-16 right-0 h-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:h-16 pt-[env(safe-area-inset-top,0px)] bg-white/95 dark:bg-[#141414]/95 backdrop-blur-md border-b border-slate-200 dark:border-[#262626] z-40 flex items-center justify-between px-2.5 sm:px-6 shadow-xs transition-colors duration-200">
           {/* Left: Mobile Brand / Desktop Breadcrumb */}
@@ -451,34 +452,30 @@ export default function AppLayout() {
 
           {/* Topbar Actions */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            {/* Ask Vault AI Trigger Button in Topbar (ChatGPT Minimalist Style) */}
+            {/* Ask Doxie AI Trigger Button in Topbar (Visible on ALL screens including 320px mobile) */}
             <button
               type="button"
               onClick={() => setIsAskAIOpen(true)}
-              title="Ask Vault AI"
-              className="h-8 sm:h-9 px-2 sm:px-3 rounded-xl border border-neutral-200 dark:border-[#262626] bg-white dark:bg-[#0A0A0A] hover:bg-neutral-50 dark:hover:bg-[#141414] text-neutral-900 dark:text-neutral-100 flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs group active:scale-95"
+              title="Ask Doxie"
+              className="flex h-8 sm:h-9 px-2 sm:px-3 rounded-xl border border-sky-200/80 dark:border-sky-500/30 bg-sky-50/80 dark:bg-[#121622] hover:bg-sky-100 dark:hover:bg-[#182030] text-sky-700 dark:text-sky-300 items-center gap-1.5 transition-all cursor-pointer shadow-2xs group active:scale-95 shrink-0"
             >
-              <div className="w-4 h-4 rounded-full bg-neutral-900 dark:bg-white text-white dark:text-black flex items-center justify-center shrink-0">
-                <Sparkles size={9} />
-              </div>
-              <span className="text-xs font-semibold text-neutral-900 dark:text-neutral-100 hidden sm:inline">
-                Ask Vault
+              <DoxieIcon size={18} />
+              <span className="text-[11px] sm:text-xs font-extrabold tracking-tight">
+                Doxie
               </span>
             </button>
 
-            {/* Theme Accent Toggle: Stitch Royal Blue / Theme */}
+            {/* Theme Accent Toggle: Hidden on tiny mobile (< sm:) to keep 320px topbar spacious */}
             <button
               type="button"
               onClick={toggleAccentColor}
               title={`Active: ${isBlue ? 'Stitch Royal Blue' : 'Theme Blue'}. Click to switch theme accent.`}
-              className="h-8 sm:h-9 px-2 sm:px-2.5 rounded-xl border border-slate-200 dark:border-[#262626] bg-slate-50 dark:bg-[#1C1C1C] hover:bg-slate-100 dark:hover:bg-[#262626] flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs group"
+              className="hidden sm:flex h-8 sm:h-9 px-2 sm:px-2.5 rounded-xl border border-slate-200 dark:border-[#262626] bg-slate-50 dark:bg-[#1C1C1C] hover:bg-slate-100 dark:hover:bg-[#262626] items-center gap-1.5 transition-all cursor-pointer shadow-2xs group"
             >
               <span
                 className="w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-[#141414] shadow-xs transition-transform group-hover:scale-110 shrink-0 swatch-blue"
               />
-              <span className="text-[11px] font-bold text-slate-700 dark:text-neutral-300">
-                Theme
-              </span>
+              <span className="text-[11px] font-bold text-slate-700 dark:text-neutral-300 hidden sm:inline">Theme</span>
             </button>
 
             {/* Dark / Light Mode Toggle */}
@@ -621,7 +618,13 @@ export default function AppLayout() {
         )}
 
         {/* ================= PAGE OUTLET ================= */}
-        <main className="w-full pt-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:pt-16 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-8 flex-1 min-w-0">
+        <main
+          className={`w-full pt-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:pt-16 flex-1 min-w-0 overflow-x-hidden ${
+            location.pathname === '/family'
+              ? 'pb-0'
+              : 'pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-8'
+          }`}
+        >
           <Outlet />
         </main>
       </div>
@@ -629,7 +632,7 @@ export default function AppLayout() {
       {/* ================= MOBILE BOTTOM NAVIGATION BAR (< 768px) with iPhone Safe Area ================= */}
       {/* Hide on Upload and Document Preview pages where full-width sticky action buttons (Save to Vault / Download) need the bottom bar space */}
       {!(location.pathname.startsWith('/vault/documents/') || location.pathname === '/vault/upload') && (
-        <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 h-[calc(4rem+env(safe-area-inset-bottom,0px))] pb-[env(safe-area-inset-bottom,0px)] pt-1 bg-white/95 dark:bg-[#141414]/95 backdrop-blur-md border-t border-slate-200 dark:border-[#262626] flex items-center justify-between px-1.5 sm:px-4 shadow-lg select-none">
+        <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 h-[calc(3.75rem+env(safe-area-inset-bottom,0px))] pb-[env(safe-area-inset-bottom,0px)] pt-0.5 bg-white/95 dark:bg-[#0B0F19]/95 backdrop-blur-md border-t border-slate-200/90 dark:border-[#1E293B] flex items-center justify-between px-1 sm:px-4 shadow-lg select-none">
         {/* Home */}
         <Link
           to="/dashboard"

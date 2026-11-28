@@ -31,6 +31,8 @@ export default function DocumentCropperModal({
   const [corners, setCorners] = useState([]); // [TL, TR, BR, BL] in image coordinates
   const [activeCornerIdx, setActiveCornerIdx] = useState(null);
   const [filterMode, setFilterMode] = useState('magic'); // 'magic', 'bw', 'original'
+  const [qualityPreset, setQualityPreset] = useState('balanced'); // 'light' | 'balanced' | 'hd'
+  const [isComparing, setIsComparing] = useState(false);
   const [rotationAngle, setRotationAngle] = useState(0);
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
   const [isProcessing, setIsProcessing] = useState(false);
@@ -38,6 +40,54 @@ export default function DocumentCropperModal({
 
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
+  const loupeCanvasRef = useRef(null);
+
+  const formatFileSize = (bytes) => {
+    if (!bytes) return '0 KB';
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
+  const qualityMap = {
+    light: { label: 'Light', q: 0.62, estRatio: 0.14 },
+    balanced: { label: 'Balanced', q: 0.85, estRatio: 0.25 },
+    hd: { label: 'HD', q: 0.94, estRatio: 0.45 },
+  };
+
+  // Draw Touch Magnifier Loupe when dragging a corner
+  useEffect(() => {
+    if (activeCornerIdx === null || !imageObj || !loupeCanvasRef.current || !corners[activeCornerIdx]) return;
+    const ctx = loupeCanvasRef.current.getContext('2d');
+    const pt = corners[activeCornerIdx];
+    const size = 96;
+    const zoom = 2.4;
+    const srcSize = size / zoom;
+
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = '#090A0F';
+    ctx.fillRect(0, 0, size, size);
+    ctx.drawImage(
+      imageObj,
+      pt.x - srcSize / 2,
+      pt.y - srcSize / 2,
+      srcSize,
+      srcSize,
+      0,
+      0,
+      size,
+      size
+    );
+
+    // Crosshair
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(size / 2, 0);
+    ctx.lineTo(size / 2, size);
+    ctx.moveTo(0, size / 2);
+    ctx.lineTo(size, size / 2);
+    ctx.stroke();
+  }, [activeCornerIdx, corners, imageObj]);
 
   // Load image when file changes
   useEffect(() => {
@@ -192,17 +242,18 @@ export default function DocumentCropperModal({
 
     try {
       // Step 1: Cropping edges
-      setProcessingStatus('✂️ Step 1/3: Cutting out bedsheet, table & hands...');
-      await new Promise((r) => setTimeout(r, 280));
+      setProcessingStatus('✂️ Step 1/3: Cutting out background & edges...');
+      await new Promise((r) => setTimeout(r, 220));
 
       // Step 2: Native Crop & Filter
-      setProcessingStatus('🎨 Step 2/3: Applying Magic Color & converting to JPEG...');
+      setProcessingStatus('🎨 Step 2/3: Doxie enhancing clarity & contrast...');
       const resultCanvas = cropDocument(imageObj, corners, filterMode);
-      await new Promise((r) => setTimeout(r, 280));
+      await new Promise((r) => setTimeout(r, 220));
 
-      // Step 3: HD Compression
-      setProcessingStatus('⚡ Step 3/3: Optimizing file size (HD Ready)...');
-      await new Promise((r) => setTimeout(r, 200));
+      // Step 3: Smart Compression
+      const selectedQuality = qualityMap[qualityPreset]?.q || 0.85;
+      setProcessingStatus(`⚡ Step 3/3: Optimizing file size (${qualityMap[qualityPreset]?.label || 'Balanced'})...`);
+      await new Promise((r) => setTimeout(r, 160));
 
       resultCanvas.toBlob(
         (blob) => {
@@ -222,7 +273,7 @@ export default function DocumentCropperModal({
           onApplyCrop(croppedFile);
         },
         'image/jpeg',
-        0.90
+        selectedQuality
       );
     } catch (err) {
       console.error('Document crop failed:', err);
@@ -240,39 +291,48 @@ export default function DocumentCropperModal({
   // SVG Polygon Points
   const polygonPoints = displayCorners.map((p) => `${p.x},${p.y}`).join(' ');
 
+  const activePresetMeta = qualityMap[qualityPreset] || qualityMap.balanced;
+  const estimatedSizeBytes = file?.size
+    ? Math.max(45 * 1024, Math.min(file.size * 0.9, Math.round(file.size * activePresetMeta.estRatio)))
+    : 0;
+
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-950/90 backdrop-blur-md select-none">
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#090A0F]/95 backdrop-blur-md select-none">
       {/* Top Header Bar */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/80">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-lg shadow-emerald-900/30">
-            <Sparkles className="w-5 h-5 animate-pulse" />
+      <div className="flex items-center justify-between px-3 sm:px-6 py-2.5 sm:py-3.5 border-b border-[#1E293B] bg-[#0B0F19]/95 gap-2">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-sky-500 via-indigo-500 to-blue-600 flex items-center justify-center text-white shadow-lg shadow-sky-500/20 shrink-0">
+            <Sparkles className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold text-white">Smart Document Scanner</h2>
-              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                CamScanner Mode
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-sm sm:text-base font-bold text-white truncate">Smart Document Scanner</h2>
+              <span className="hidden xs:inline-block text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30">
+                Doxie Enhance
               </span>
             </div>
-            <p className="text-xs text-slate-400">
-              Drag corners to remove fingers, bedsheets & background tables
-            </p>
+            <div className="flex items-center gap-2 text-[10px] sm:text-xs text-slate-400 truncate mt-0.5">
+              <span>Original: <strong className="text-slate-200">{formatFileSize(file?.size)}</strong></span>
+              <span>→</span>
+              <span className="text-sky-400 font-semibold">
+                Est: ~{formatFileSize(estimatedSizeBytes)}
+              </span>
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={onSkip}
-            className="px-3 py-1.5 text-xs font-medium text-slate-400 hover:text-white rounded-lg hover:bg-slate-800/80 transition-colors"
+            className="px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-400 hover:text-white rounded-lg hover:bg-[#182030] transition-colors cursor-pointer"
           >
             Skip Crop
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+            className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-[#182030] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -286,11 +346,21 @@ export default function DocumentCropperModal({
         onMouseUp={handlePointerUp}
         onTouchMove={handlePointerMove}
         onTouchEnd={handlePointerUp}
-        className="relative flex-1 w-full overflow-hidden bg-slate-950 flex items-center justify-center p-6 touch-none cursor-crosshair"
+        className="relative flex-1 w-full overflow-hidden bg-[#090A0F] flex items-center justify-center p-3 sm:p-6 touch-none cursor-crosshair"
       >
+        {/* Touch Magnifier Loupe when dragging any corner */}
+        {activeCornerIdx !== null && (
+          <div className="absolute top-3 left-3 z-40 rounded-2xl border-2 border-sky-400 shadow-2xl shadow-sky-500/30 overflow-hidden bg-[#090A0F] pointer-events-none">
+            <canvas ref={loupeCanvasRef} width={96} height={96} className="block w-24 h-24" />
+            <div className="bg-[#0B0F19]/90 text-[9px] font-bold text-sky-300 text-center py-0.5 uppercase tracking-wider">
+              Zoom Precision
+            </div>
+          </div>
+        )}
+
         {imageSrc && displayWidth > 0 && (
           <div
-            className="relative shadow-2xl shadow-black rounded-lg overflow-hidden border border-slate-800"
+            className="relative shadow-2xl shadow-black rounded-lg overflow-hidden border border-[#1E293B]"
             style={{
               width: displayWidth,
               height: displayHeight,
@@ -298,23 +368,32 @@ export default function DocumentCropperModal({
           >
             {/* Live Step-by-Step Processing Overlay */}
             {isProcessing && (
-              <div className="absolute inset-0 z-30 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
-                <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-xl shadow-emerald-900/40 mb-3 animate-bounce">
+              <div className="absolute inset-0 z-30 bg-[#090A0F]/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
+                <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-sky-500 via-indigo-500 to-blue-600 flex items-center justify-center text-white shadow-xl shadow-sky-500/30 mb-3 animate-bounce">
                   <Sparkles className="w-7 h-7" />
                 </div>
-                <h4 className="text-base font-bold text-white mb-2">Enhancing Your Document</h4>
-                <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-semibold text-xs shadow-lg">
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-400" />
+                <h4 className="text-base font-bold text-white mb-2">Doxie is Enhancing Your Document</h4>
+                <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 font-semibold text-xs shadow-lg">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-sky-400" />
                   <span>{processingStatus}</span>
                 </div>
               </div>
             )}
 
-            {/* The Source Image */}
+            {/* The Source Image (with live CSS preview of filter unless holding Compare) */}
             <img
               src={imageSrc}
               alt="Document for cropping"
-              className="w-full h-full object-contain pointer-events-none"
+              className="w-full h-full object-contain pointer-events-none transition-all duration-150"
+              style={{
+                filter: isComparing
+                  ? 'none'
+                  : filterMode === 'bw'
+                  ? 'grayscale(100%) contrast(155%) brightness(108%)'
+                  : filterMode === 'magic'
+                  ? 'contrast(116%) brightness(106%) saturate(112%)'
+                  : 'none',
+              }}
             />
 
             {/* SVG Dark Tint & Highlight Overlay */}
@@ -324,9 +403,7 @@ export default function DocumentCropperModal({
             >
               <defs>
                 <mask id="cropMask">
-                  {/* White covers entire image (fully transparent mask) */}
                   <rect x="0" y="0" width="100%" height="100%" fill="white" />
-                  {/* Black cutout over document area (unmasks document) */}
                   <polygon
                     points={displayCorners.map((p) => `${p.x - offsetX},${p.y - offsetY}`).join(' ')}
                     fill="black"
@@ -334,21 +411,19 @@ export default function DocumentCropperModal({
                 </mask>
               </defs>
 
-              {/* Darkened out-of-bounds overlay */}
               <rect
                 x="0"
                 y="0"
                 width="100%"
                 height="100%"
-                fill="rgba(0, 0, 0, 0.65)"
+                fill="rgba(9, 10, 15, 0.68)"
                 mask="url(#cropMask)"
               />
 
-              {/* Glowing boundary polygon */}
               <polygon
                 points={displayCorners.map((p) => `${p.x - offsetX},${p.y - offsetY}`).join(' ')}
                 fill="none"
-                stroke="#10b981"
+                stroke="#38BDF8"
                 strokeWidth="2.5"
                 strokeDasharray="6 4"
                 className="animate-dash"
@@ -373,16 +448,11 @@ export default function DocumentCropperModal({
                   }}
                   title={label}
                 >
-                  {/* Outer Pulsing Glow */}
-                  <div className="w-8 h-8 rounded-full bg-emerald-500/30 flex items-center justify-center animate-ping absolute inset-0" />
-                  
-                  {/* Inner Solid Handle */}
-                  <div className="w-8 h-8 rounded-full bg-emerald-500 border-2 border-white shadow-xl flex items-center justify-center relative">
+                  <div className="w-8 h-8 rounded-full bg-sky-400/30 flex items-center justify-center animate-ping absolute inset-0" />
+                  <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-sky-500 to-indigo-500 border-2 border-white shadow-xl flex items-center justify-center relative">
                     <div className="w-2.5 h-2.5 bg-white rounded-full shadow" />
                   </div>
-
-                  {/* Corner Badge Tooltip */}
-                  <div className="absolute top-9 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-slate-900/90 text-[10px] font-semibold text-emerald-300 border border-emerald-500/40 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                  <div className="absolute top-9 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-[#0B0F19]/95 text-[10px] font-semibold text-sky-300 border border-sky-500/40 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
                     {label}
                   </div>
                 </div>
@@ -393,97 +463,136 @@ export default function DocumentCropperModal({
       </div>
 
       {/* Bottom Controls & Filters Bar */}
-      <div className="px-3 sm:px-6 py-3 sm:py-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-slate-800 bg-slate-900/95 backdrop-blur-md">
-        <div className="max-w-4xl mx-auto flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4">
-          {/* Enhancement Filters */}
-          <div className="flex items-center justify-center flex-wrap gap-1.5 sm:gap-2 bg-slate-950/80 p-1.5 rounded-xl border border-slate-800 max-w-full">
-            <span className="text-[11px] sm:text-xs font-semibold text-slate-400 px-1 sm:px-2 flex items-center gap-1.5">
-              <Sliders className="w-3.5 h-3.5 text-emerald-400" />
-              Filter:
-            </span>
-            <button
-              type="button"
-              onClick={() => setFilterMode('magic')}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 ${
-                filterMode === 'magic'
-                  ? 'bg-emerald-600 text-white shadow-md shadow-emerald-900/30'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              Magic Color
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterMode('bw')}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 ${
-                filterMode === 'bw'
-                  ? 'bg-slate-700 text-white shadow-md'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5" />
-              B&W Xerox
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterMode('original')}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                filterMode === 'original'
-                  ? 'bg-slate-700 text-white'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
-              }`}
-            >
-              Original
-            </button>
+      <div className="px-2.5 sm:px-6 py-2.5 sm:py-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-[#1E293B] bg-[#0B0F19]/95 backdrop-blur-md">
+        <div className="max-w-5xl mx-auto flex flex-col gap-2.5">
+          {/* Row 1: Enhancement Filters + Compression Quality */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {/* Filters */}
+            <div className="flex items-center flex-wrap gap-1 bg-[#121622] p-1 rounded-xl border border-[#1E293B]">
+              <button
+                type="button"
+                onClick={() => setFilterMode('magic')}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer ${
+                  filterMode === 'magic'
+                    ? 'bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-white hover:bg-[#182030]'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Magic</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterMode('bw')}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer ${
+                  filterMode === 'bw'
+                    ? 'bg-slate-700 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-white hover:bg-[#182030]'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>B&amp;W</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterMode('original')}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all cursor-pointer ${
+                  filterMode === 'original'
+                    ? 'bg-slate-700 text-white'
+                    : 'text-slate-400 hover:text-white hover:bg-[#182030]'
+                }`}
+              >
+                Original
+              </button>
+            </div>
+
+            {/* Compression Quality Presets */}
+            <div className="flex items-center gap-1 bg-[#121622] p-1 rounded-xl border border-[#1E293B]">
+              <span className="text-[10px] font-bold text-slate-400 px-1.5 hidden sm:inline">Size:</span>
+              {Object.entries(qualityMap).map(([key, meta]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setQualityPreset(key)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                    qualityPreset === key
+                      ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
+                      : 'text-slate-400 hover:text-white hover:bg-[#182030]'
+                  }`}
+                >
+                  {meta.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {/* Utility Tools & Action Buttons */}
-          <div className="flex items-center justify-center flex-wrap gap-2 w-full md:w-auto">
-            <button
-              type="button"
-              onClick={handleRotate}
-              className="p-2 sm:p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700 transition-colors flex items-center gap-1.5 text-xs font-medium"
-              title="Rotate 90 degrees"
-            >
-              <RotateCw className="w-4 h-4" />
-              <span className="hidden xs:inline">Rotate</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleResetCorners}
-              className="p-2 sm:p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700 transition-colors flex items-center gap-1.5 text-xs font-medium"
-              title="Auto frame card boundaries"
-            >
-              <RefreshCw className="w-4 h-4" />
-              <span className="hidden xs:inline">Auto Frame</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleFullFrame}
-              className="p-2 sm:p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700 transition-colors flex items-center gap-1.5 text-xs font-medium"
-              title="Select full photo"
-            >
-              <Maximize2 className="w-4 h-4" />
-              <span className="hidden xs:inline">Full Image</span>
-            </button>
+          {/* Row 2: Utility Tools & Primary Apply CTA */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={handleRotate}
+                className="p-2 rounded-xl bg-[#121622] hover:bg-[#182030] text-slate-300 hover:text-white border border-[#1E293B] transition-colors flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+                title="Rotate 90 degrees"
+              >
+                <RotateCw className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Rotate</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleResetCorners}
+                className="p-2 rounded-xl bg-[#121622] hover:bg-[#182030] text-slate-300 hover:text-white border border-[#1E293B] transition-colors flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+                title="Auto frame card boundaries"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Auto Frame</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleFullFrame}
+                className="p-2 rounded-xl bg-[#121622] hover:bg-[#182030] text-slate-300 hover:text-white border border-[#1E293B] transition-colors flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+                title="Select full photo"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Full</span>
+              </button>
+              {filterMode !== 'original' && (
+                <button
+                  type="button"
+                  onMouseDown={() => setIsComparing(true)}
+                  onMouseUp={() => setIsComparing(false)}
+                  onMouseLeave={() => setIsComparing(false)}
+                  onTouchStart={() => setIsComparing(true)}
+                  onTouchEnd={() => setIsComparing(false)}
+                  className={`p-2 rounded-xl border transition-colors flex items-center gap-1.5 text-xs font-medium cursor-pointer ${
+                    isComparing
+                      ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                      : 'bg-[#121622] hover:bg-[#182030] text-slate-300 border-[#1E293B]'
+                  }`}
+                  title="Hold to compare with original photo"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span className="hidden xs:inline">Compare</span>
+                </button>
+              )}
+            </div>
 
             {/* Apply & Finish Button */}
             <button
               type="button"
               onClick={handleApply}
               disabled={isProcessing}
-              className="w-full sm:w-auto justify-center px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs shadow-lg shadow-emerald-900/40 flex items-center gap-2 transition-all disabled:opacity-50 active:scale-95 cursor-pointer"
+              className="flex-1 sm:flex-none justify-center px-4 sm:px-6 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 hover:from-sky-400 hover:via-indigo-400 hover:to-blue-500 text-white font-bold text-xs shadow-lg shadow-sky-500/25 border border-sky-400/30 flex items-center gap-2 transition-all disabled:opacity-50 active:scale-95 cursor-pointer"
             >
               {isProcessing ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin" />
-                  Straightening & Enhancing...
+                  <span>Processing...</span>
                 </>
               ) : (
                 <>
                   <Check className="w-4 h-4" />
-                  Crop & Scan Document
+                  <span>Crop &amp; Scan with Doxie</span>
                 </>
               )}
             </button>

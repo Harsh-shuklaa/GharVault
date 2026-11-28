@@ -127,7 +127,7 @@ export default function EmergencyHealthCardWidget({ onOpenFullModal }) {
               </span>
               <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-950/60 text-red-800 dark:text-red-300 text-[10px] font-bold border border-red-200 dark:border-red-900/50">
                 <Sparkles size={10} className="text-red-600 dark:text-red-400" />
-                Gemini Auto-Synced
+                Doxie Auto-Synced
               </span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-neutral-400 truncate">
@@ -335,7 +335,7 @@ export default function EmergencyHealthCardWidget({ onOpenFullModal }) {
             </div>
 
             <span className="text-[10px] text-slate-400 dark:text-neutral-500 hidden sm:inline">
-              ✨ Uploading any mediclaim card or medical report auto-updates this card via Gemini Vision.
+              ✨ Uploading any mediclaim card or medical report auto-updates this card via Doxie Vision.
             </span>
           </div>
         </div>

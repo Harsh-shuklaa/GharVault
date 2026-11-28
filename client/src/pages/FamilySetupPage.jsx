@@ -556,7 +556,7 @@ export default function FamilySetupPage() {
                     <FileText className="w-4 h-4 text-sky-400" />
                     <div>
                       <div className="font-semibold text-slate-900 dark:text-white">Aadhaar & PAN Cards</div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">AI auto-extracts numbers & DOB</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">Doxie auto-extracts numbers & DOB</div>
                     </div>
                   </div>
                   <span className="px-2 py-0.5 rounded text-[10px] bg-sky-500/10 text-sky-400 font-mono">OCR Ready</span>
@@ -591,7 +591,7 @@ export default function FamilySetupPage() {
                   <CheckCircle2 className="w-3.5 h-3.5" /> ₹0 Cloud Cost
                 </span>
                 <span className="flex items-center gap-1 text-sky-400">
-                  <Mic className="w-3.5 h-3.5" /> Voice AI Ready
+                  <Mic className="w-3.5 h-3.5" /> Doxie Ready
                 </span>
                 <span className="flex items-center gap-1 text-purple-400">
                   <Share2 className="w-3.5 h-3.5" /> 24h Safe Share

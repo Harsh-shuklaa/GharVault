@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Sparkles, Move, Minimize2, Maximize2, ArrowLeftRight } from 'lucide-react';
+import DoxieIcon from './DoxieIcon';
 
 export default function AskVaultAIFloatingButton({ onClick }) {
   const location = useLocation();
@@ -159,50 +159,23 @@ export default function AskVaultAIFloatingButton({ onClick }) {
     <div
       ref={btnRef}
       style={customStyle}
-      className={`${defaultPositionClass} z-30 select-none touch-none transition-shadow ${
+      className={`${defaultPositionClass} z-40 select-none touch-none transition-shadow ${
         isDragging ? 'opacity-90 scale-105 cursor-grabbing' : 'transition-transform duration-150'
       }`}
     >
-      <div className="flex items-center gap-1 bg-white/95 dark:bg-[#0C101A]/95 backdrop-blur-md rounded-full border border-slate-200/90 dark:border-[#1E293B] shadow-xl shadow-black/10 dark:shadow-black/70 p-1 group">
-        {/* Main Clickable AI Assistant Trigger */}
-        <button
-          type="button"
-          onClick={handleClick}
-          onMouseDown={(e) => handleStart(e.clientX, e.clientY)}
-          onTouchStart={(e) => e.touches[0] && handleStart(e.touches[0].clientX, e.touches[0].clientY)}
-          title="Ask Vault AI (Click to chat, or drag to move away from buttons)"
-          className="flex items-center gap-2 px-2.5 py-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-[#151D2E] transition-colors cursor-pointer text-slate-900 dark:text-white"
-        >
-          <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-sky-400 via-indigo-500 to-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-            <Sparkles size={12} strokeWidth={2.2} />
-          </div>
-          {!isCompact && (
-            <span className="text-xs font-bold tracking-tight pr-1 hidden xs:inline sm:inline">
-              Ask AI
-            </span>
-          )}
-        </button>
-
-        {/* Quick Side-Switch (Left <-> Right) to instantly get out of the way */}
-        <button
-          type="button"
-          onClick={toggleSide}
-          title={side === 'right' ? 'Move to left side' : 'Move to right side'}
-          className="w-6 h-6 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-neutral-200 hover:bg-slate-100 dark:hover:bg-[#262626] transition-colors cursor-pointer shrink-0"
-        >
-          <ArrowLeftRight size={11} />
-        </button>
-
-        {/* Compact Toggle (Minimize / Expand) */}
-        <button
-          type="button"
-          onClick={toggleCompact}
-          title={isCompact ? 'Expand button' : 'Minimize button to icon'}
-          className="w-6 h-6 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-neutral-200 hover:bg-slate-100 dark:hover:bg-[#262626] transition-colors cursor-pointer shrink-0"
-        >
-          {isCompact ? <Maximize2 size={11} /> : <Minimize2 size={11} />}
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={handleClick}
+        onMouseDown={(e) => handleStart(e.clientX, e.clientY)}
+        onTouchStart={(e) => e.touches[0] && handleStart(e.touches[0].clientX, e.touches[0].clientY)}
+        title="Ask Doxie (Tap to chat or drag to move)"
+        className="flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-full bg-white/95 dark:bg-[#0B0F19]/95 backdrop-blur-md border border-sky-400/35 dark:border-sky-500/35 shadow-xl shadow-sky-500/15 dark:shadow-black/70 hover:border-sky-400 hover:shadow-sky-500/25 transition-all cursor-pointer active:scale-95 text-slate-900 dark:text-white group"
+      >
+        <DoxieIcon size={28} className="group-hover:scale-105 transition-transform" />
+        <span className="text-xs font-extrabold tracking-tight bg-gradient-to-r from-sky-600 via-indigo-600 to-blue-600 dark:from-sky-300 dark:via-indigo-300 dark:to-blue-400 bg-clip-text text-transparent">
+          Doxie
+        </span>
+      </button>
     </div>
   );
 }

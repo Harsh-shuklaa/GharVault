@@ -550,7 +550,7 @@ export default function DocumentUploadPage() {
       setBackFile(cleanFile);
       // Both Front and Back are ready! Stitch and scan BOTH together!
       if (frontFile) {
-        toast.info('Stitching Front & Back sides for unified AI scan...');
+        toast.info('Stitching Front & Back sides for unified Doxie scan...');
         const stitched = await stitchTwoSidedImages(frontFile, cleanFile);
         triggerAIScan(stitched);
       }
@@ -584,7 +584,7 @@ export default function DocumentUploadPage() {
     } else if (cropTargetSide === 'back') {
       setBackFile(cleanFile);
       if (frontFile) {
-        toast.info('Stitching Front & Back sides for AI scan...');
+        toast.info('Stitching Front & Back sides for Doxie scan...');
         const stitched = await stitchTwoSidedImages(frontFile, cleanFile);
         triggerAIScan(stitched);
       }
@@ -851,7 +851,9 @@ export default function DocumentUploadPage() {
         className="hidden"
         onChange={(e) => {
           if (e.target.files?.[0]) {
-            handleFileSelection(e.target.files[0], uploadMode === 'twosided' ? activeSide : 'single');
+            const selected = e.target.files[0];
+            e.target.value = '';
+            handleFileSelection(selected, uploadMode === 'twosided' ? activeSide : 'single');
           }
         }}
       />
@@ -863,12 +865,14 @@ export default function DocumentUploadPage() {
         className="hidden"
         onChange={(e) => {
           if (e.target.files?.[0]) {
-            handleFileSelection(e.target.files[0], uploadMode === 'twosided' ? activeSide : 'single');
+            const selected = e.target.files[0];
+            e.target.value = '';
+            handleFileSelection(selected, uploadMode === 'twosided' ? activeSide : 'single');
           }
         }}
       />
 
-      <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-5">
+      <div className="relative z-10 max-w-5xl mx-auto px-2.5 sm:px-6 lg:px-8 py-3.5 sm:py-6 space-y-4 sm:space-y-5 overflow-x-hidden">
         {/* ================= HEADER ================= */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-[#1E293B]">
           <div>
@@ -1269,34 +1273,72 @@ export default function DocumentUploadPage() {
                     <div className="text-[11px] text-slate-400">PDF Document Ready</div>
                   </div>
                 ) : (
-                  <div className="text-center space-y-3 py-10">
-                    <Camera size={36} className="mx-auto text-slate-400" />
-                    <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      Back side photo upload karein (Aadhaar/DL pichla hissa)
+                  <div className="text-center space-y-3 py-10 px-4 max-w-md mx-auto">
+                    <div className="w-14 h-14 rounded-2xl bg-sky-50 dark:bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center mx-auto border border-sky-200/60 dark:border-sky-500/30 shadow-xs">
+                      <Layers size={28} />
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => document.getElementById('camera-input')?.click()}
-                      className="py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold shadow-md shadow-sky-500/20 cursor-pointer"
-                    >
-                      Capture Back Side
-                    </button>
+                    <div>
+                      <div className="text-sm font-bold text-slate-900 dark:text-white">
+                        {uploadMode === 'twosided' && activeSide === 'back'
+                          ? 'Back Side Upload Karein (Aadhaar / DL / Voter ID)'
+                          : 'Document Photo Upload Karein'}
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                        Gallery / File se choose karein ya Camera se photo lein
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2 w-full">
+                      <button
+                        type="button"
+                        onClick={() => document.getElementById('primary-file-input')?.click()}
+                        className="flex-1 min-w-[145px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 hover:from-sky-400 hover:via-indigo-400 hover:to-blue-500 text-white text-xs font-bold shadow-md shadow-sky-500/25 border border-sky-400/30 flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-all"
+                      >
+                        <Upload size={15} strokeWidth={2.4} />
+                        <span>Gallery / Choose File</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => document.getElementById('camera-input')?.click()}
+                        className="flex-1 min-w-[130px] py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-[#182030] dark:hover:bg-[#202a40] text-slate-800 dark:text-white text-xs font-bold flex items-center justify-center gap-2 border border-slate-200 dark:border-[#1E293B] cursor-pointer active:scale-95 transition-all"
+                      >
+                        <Camera size={15} strokeWidth={2.2} />
+                        <span>Open Camera</span>
+                      </button>
+                    </div>
                   </div>
                 )}
 
-                {/* AI Scanning Overlay */}
+                {/* AI Scanning Overlay with Doxie Laser Scan Beam */}
                 {isScanning && (
-                  <div className="absolute inset-0 bg-slate-900/75 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center space-y-2.5 z-20">
-                    <div className="w-10 h-10 rounded-full border-2 border-sky-400 border-t-transparent animate-spin" />
-                    <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                      <Sparkles size={14} className="text-sky-400 animate-pulse" />
-                      <span>Gemini AI reading cropped document... ({scanElapsed}s)</span>
+                  <div className="absolute inset-0 bg-[#090A0F]/80 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center space-y-3 z-20 overflow-hidden">
+                    {/* Glowing Top-to-Bottom Laser Scan Line */}
+                    <div
+                      className="pointer-events-none absolute inset-x-0 h-1 bg-gradient-to-r from-transparent via-sky-400 to-transparent shadow-[0_0_20px_rgba(56,189,248,0.9)] animate-laserScan"
+                      aria-hidden="true"
+                    />
+
+                    <div className="relative w-12 h-12 rounded-2xl bg-gradient-to-tr from-sky-500 via-indigo-500 to-blue-600 flex items-center justify-center text-white shadow-lg shadow-sky-500/30">
+                      <Sparkles size={22} className="animate-pulse" />
                     </div>
-                    <p className="text-[11px] text-slate-300 max-w-xs">
-                      {uploadMode === 'twosided'
-                        ? 'Reading both Front & Back sides for Name, ID Number, Father & Address...'
-                        : 'Auto-detecting Document Number, Title, and Family Member...'}
-                    </p>
+
+                    <div className="space-y-1">
+                      <div className="text-xs sm:text-sm font-extrabold text-white flex items-center justify-center gap-1.5">
+                        <span>Doxie is analyzing your document...</span>
+                        <span className="font-mono text-sky-400">({scanElapsed}s)</span>
+                      </div>
+                      <p className="text-[11px] text-slate-300 max-w-xs mx-auto">
+                        {uploadMode === 'twosided'
+                          ? 'Reading both Front & Back sides for Name, ID Number, Father & Address...'
+                          : 'Auto-detecting Document Number, Title, Expiry & Family Member...'}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 text-[10px] font-bold text-sky-300 bg-sky-500/15 border border-sky-500/30 px-3 py-1 rounded-full">
+                      <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-ping" />
+                      <span>Doxie Smart Vision Active</span>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1323,6 +1365,16 @@ export default function DocumentUploadPage() {
                         >
                           <RotateCw size={13} />
                           <span>Rotate</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => document.getElementById('primary-file-input')?.click()}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#182030] dark:hover:bg-[#202a40] text-slate-700 dark:text-slate-300 text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                          title="Pick a different photo from gallery/files"
+                        >
+                          <Upload size={13} className="text-sky-500" />
+                          <span>Gallery</span>
                         </button>
                       </>
                     )}
@@ -1361,7 +1413,7 @@ export default function DocumentUploadPage() {
                   </div>
                   {aiScanResult && (
                     <span className="text-[10px] font-bold text-sky-700 dark:text-sky-400 bg-sky-50 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-500/30 px-2 py-0.5 rounded-full">
-                      ✨ AI Extracted (Cropped)
+                      ✨ Doxie Extracted (Cropped)
                     </span>
                   )}
                 </div>
