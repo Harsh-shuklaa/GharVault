@@ -444,6 +444,9 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
     setSpeechInterim('');
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
+      if (typeof window !== 'undefined' && window.innerWidth < 768) {
+        textareaRef.current.blur();
+      }
     }
     setLoading(true);
 
@@ -492,7 +495,11 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
   };
 
   const handleKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    const isMobileOrTouch =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(pointer: coarse)')?.matches || window.innerWidth < 768);
+
+    if (e.key === 'Enter' && !e.shiftKey && !isMobileOrTouch) {
       e.preventDefault();
       if (!loading) handleSend();
     } else if (e.key === 'Escape') {
@@ -846,6 +853,10 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
             <textarea
               ref={textareaRef}
               rows={1}
+              enterKeyHint="enter"
+              autoCapitalize="sentences"
+              autoCorrect="on"
+              spellCheck={true}
               placeholder={
                 isRecording
                   ? 'Listening... bol rahe hain...'
