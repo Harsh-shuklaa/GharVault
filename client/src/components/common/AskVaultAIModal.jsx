@@ -118,7 +118,7 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
     { title: "App Use & Members", query: "Dastavej app kaise use karein aur family member kaise add karein?" },
   ];
 
-  // Mobile keyboard visualViewport rect handler (pins header at offsetTop & composer above keyboard on iPhone)
+  // Mobile keyboard visualViewport rect handler (pins header at offsetTop & composer above keyboard on iOS/Android)
   useEffect(() => {
     if (!isOpen) {
       setMobileViewportRect(null);
@@ -130,6 +130,9 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
         setMobileViewportRect({
           height: window.visualViewport.height,
           offsetTop: window.visualViewport.offsetTop || 0,
+        });
+        requestAnimationFrame(() => {
+          messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
         });
       } else {
         setMobileViewportRect(null);
@@ -154,23 +157,40 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
 
   useEffect(() => {
     if (isOpen) {
+      const scrollY = window.scrollY || window.pageYOffset || 0;
       document.body.style.overflow = 'hidden';
-      // Auto-focus ONLY on desktop/tablet (>= 768px) so mobile keyboard doesn't jump open unexpectedly
-      if (window.innerWidth >= 768) {
-        setTimeout(() => {
+      document.body.style.position = 'fixed';
+      document.body.style.top = `-${scrollY}px`;
+      document.body.style.left = '0';
+      document.body.style.right = '0';
+      document.body.style.width = '100%';
+
+      // Auto-focus textarea on open (mobile + desktop) without scrolling page underneath
+      const focusTimer = setTimeout(() => {
+        try {
+          textareaRef.current?.focus({ preventScroll: true });
+        } catch {
           textareaRef.current?.focus();
-        }, 120);
-      }
-    } else {
-      document.body.style.overflow = '';
-      stopSpeechRecognition();
-      stopTextToSpeech();
+        }
+      }, 60);
+
+      return () => {
+        clearTimeout(focusTimer);
+        document.body.style.overflow = '';
+        document.body.style.position = '';
+        document.body.style.top = '';
+        document.body.style.left = '';
+        document.body.style.right = '';
+        document.body.style.width = '';
+        window.scrollTo(0, scrollY);
+        stopSpeechRecognition();
+        stopTextToSpeech();
+      };
     }
-    return () => {
-      document.body.style.overflow = '';
-      stopSpeechRecognition();
-      stopTextToSpeech();
-    };
+
+    stopSpeechRecognition();
+    stopTextToSpeech();
+    return undefined;
   }, [isOpen]);
 
   useEffect(() => {
@@ -529,7 +549,7 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/75 sm:bg-black/80 backdrop-blur-sm animate-fadeIn sm:p-4"
+      className="fixed inset-0 z-[100] flex items-stretch sm:items-center justify-center bg-black/75 sm:bg-black/80 sm:backdrop-blur-sm sm:p-4 overscroll-none"
       onClick={onClose}
     >
       <div
@@ -544,7 +564,7 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
               }
             : undefined
         }
-        className="w-full sm:max-w-2xl h-[100dvh] sm:h-[86vh] sm:max-h-[780px] bg-[#F8FAFC] dark:bg-[#090A0F] border-t sm:border border-slate-200 dark:border-[#1E293B] rounded-none sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden transition-[height,top] duration-100 ease-out"
+        className="w-full sm:max-w-2xl h-[100dvh] sm:h-[86vh] sm:max-h-[780px] bg-[#F8FAFC] dark:bg-[#090A0F] border-0 sm:border border-slate-200 dark:border-[#1E293B] rounded-none sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden overscroll-contain"
         onClick={(e) => e.stopPropagation()}
       >
         {/* ================= TOP MODERN CHATGPT HEADER (iPhone Safe-Area Aware) ================= */}
