@@ -88,11 +88,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Immutable Hashed Static Assets (/assets/*, icons, manifest): Cache-First (~90% less data!)
+  // 2. Immutable Hashed Production Assets (/assets/*, icons, manifest): Cache-First (~90% less data!)
   const isImmutableAsset =
     url.origin === self.location.origin &&
     (url.pathname.startsWith('/assets/') ||
-      /\.(svg|png|jpg|jpeg|webp|woff2?|css|js|json)$/i.test(url.pathname));
+      /\.(svg|png|jpg|jpeg|webp|woff2?|css|json)$/i.test(url.pathname));
 
   if (isImmutableAsset) {
     event.respondWith(
@@ -112,7 +112,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. HTML Navigation: Network-First with Offline Shell Fallback
+  // 3. HTML Navigation & Dev Modules: Network-First with Offline Cache Fallback
   event.respondWith(
     fetch(event.request)
       .then((networkResponse) => {
@@ -120,6 +120,9 @@ self.addEventListener('fetch', (event) => {
           const clone = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(event.request, clone).catch(() => {});
+            if (event.request.mode === 'navigate') {
+              cache.put('/', clone.clone()).catch(() => {});
+            }
           });
         }
         return networkResponse;
@@ -128,7 +131,7 @@ self.addEventListener('fetch', (event) => {
         const cached = await caches.match(event.request);
         if (cached) return cached;
         if (event.request.mode === 'navigate') {
-          const fallback = await caches.match('/');
+          const fallback = (await caches.match('/')) || (await caches.match('/index.html'));
           if (fallback) return fallback;
         }
         return Response.error();

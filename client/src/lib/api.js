@@ -47,7 +47,7 @@ const getOfflineStorageKey = (url, headers = {}) =>
   `gv_offline_${headers['x-family-id'] || 'default'}_${url}`;
 
 const isOfflineCacheableUrl = (url = '') =>
-  /\/(documents|family\/members|family\/current|family\/emergency|categories)(\/|\?|$)/.test(url);
+  /\/(auth\/me|documents|family\/members|family\/current|family\/emergency|categories)(\/|\?|$)/.test(url);
 
 const saveOfflineSnapshot = (key, data) => {
   try {

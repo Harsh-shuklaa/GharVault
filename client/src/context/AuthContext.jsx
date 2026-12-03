@@ -99,6 +99,20 @@ export const AuthProvider = ({ children }) => {
       setFamily(null);
     } catch (err) {
       console.warn('[AuthContext] Session load error:', err);
+      // Offline / Network error fallback: keep cached user logged in so offline Vault works!
+      if (err?.status === undefined) {
+        try {
+          const cachedToken = localStorage.getItem('gharvault_token');
+          const cachedUserStr = localStorage.getItem('gharvault_user');
+          if (cachedToken && cachedUserStr) {
+            const parsedUser = JSON.parse(cachedUserStr);
+            if (parsedUser?._id || parsedUser?.id) {
+              setUser(parsedUser);
+              return;
+            }
+          }
+        } catch {}
+      }
       setUser(null);
       setFamily(null);
     } finally {

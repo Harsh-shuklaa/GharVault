@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, Component } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -37,6 +37,38 @@ function PageFallback() {
   );
 }
 
+class RouteErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-[70vh] flex flex-col items-center justify-center p-6 text-center space-y-3">
+          <div className="text-lg font-extrabold text-slate-900 dark:text-white">
+            Page offline cache me available nahi hai
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm">
+            Internet off hone ki wajah se yeh page load nahi ho saka. Aap apne saved documents Vault me dekh sakte hain.
+          </p>
+          <a
+            href="/vault"
+            onClick={() => this.setState({ hasError: false })}
+            className="px-4 py-2 rounded-xl bg-sky-500 text-white text-xs font-bold shadow-md"
+          >
+            Open Saved Vault
+          </a>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   return (
     <ThemeProvider>
@@ -45,6 +77,7 @@ export default function App() {
           <PWAInstallProvider>
             <PushNotificationProvider>
               <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <RouteErrorBoundary>
                 <Suspense fallback={<PageFallback />}>
                   <Routes>
                 {/* Public Landing, Auth & Safe Share */}
@@ -79,6 +112,7 @@ export default function App() {
                 <Route path="*" element={<Navigate to="/" replace />} />
                   </Routes>
                 </Suspense>
+                </RouteErrorBoundary>
               </BrowserRouter>
             </PushNotificationProvider>
           </PWAInstallProvider>
