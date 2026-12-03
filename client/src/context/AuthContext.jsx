@@ -220,7 +220,8 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('pending_invite_relation');
     localStorage.removeItem('pending_invite_name');
 
-    // Wipe all session caches (including unlocked MPIN sessions)
+    // Wipe all session & offline caches (including unlocked MPIN sessions & offline docs)
+    api.clearOfflineCache();
     sessionStorage.clear();
 
     // Set flag for friendly confirmation on login page

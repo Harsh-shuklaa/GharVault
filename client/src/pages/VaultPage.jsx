@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
+import DocConverterModal from '../components/common/DocConverterModal';
 import {
   Plus,
   Search,
@@ -83,6 +84,21 @@ export default function VaultPage() {
 
   // Track unmasked document ID numbers (privacy-first default)
   const [unmaskedDocIds, setUnmaskedDocIds] = useState(new Set());
+  const [isConverterOpen, setIsConverterOpen] = useState(false);
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+
+  useEffect(() => {
+    const goOnline = () => setIsOffline(false);
+    const goOffline = () => setIsOffline(true);
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    return () => {
+      window.removeEventListener('online', goOnline);
+      window.removeEventListener('offline', goOffline);
+    };
+  }, []);
 
   const toggleMask = (docId, e) => {
     if (e) {
@@ -615,12 +631,27 @@ export default function VaultPage() {
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                 Encrypted family documents with cryptographic SHA-256 integrity custody.
               </p>
+              {isOffline && (
+                <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-300 text-[11px] font-bold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                  <span>Offline Mode • Showing saved documents &amp; IDs</span>
+                </div>
+              )}
             </div>
           )}
         </div>
 
-        {/* Header Action Button */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        {/* Header Action Buttons */}
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setIsConverterOpen(true)}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#121622] hover:bg-slate-50 dark:hover:bg-[#182030] text-slate-700 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-[#1E293B] shadow-2xs transition-all cursor-pointer active:scale-95"
+            title="Convert PDF ↔ JPEG/PNG/WEBP or Compress under 200KB"
+          >
+            <Sparkles size={15} className="text-sky-500" />
+            <span>PDF / Format Converter</span>
+          </button>
           <Link
             to="/vault/upload"
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 hover:from-sky-400 hover:via-indigo-400 hover:to-blue-500 text-white font-bold text-xs shadow-md shadow-sky-500/25 border border-sky-400/30 transition-all cursor-pointer active:scale-95"
@@ -1002,8 +1033,40 @@ export default function VaultPage() {
                 <div className={`absolute top-0 inset-x-0 h-1 bg-gradient-to-r ${visual.strip}`} />
 
                 <div>
-                  {/* Card Header: Themed Icon + Title + Status Badges */}
-                  <div className="flex items-start justify-between gap-2 mb-2 pt-0.5">
+                  {/* Instagram-Style Owner Header (Profile Photo + Name + Expiry) */}
+                  <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-100 dark:border-[#1E293B]/80 pt-0.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="p-[1.5px] rounded-full bg-gradient-to-tr from-sky-500 via-indigo-500 to-emerald-400 shrink-0">
+                        <img
+                          src={
+                            doc.assignedMember?.avatar ||
+                            `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(doc.assignedMember?.name || 'Family')}`
+                          }
+                          alt={doc.assignedMember?.name || 'Family'}
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          className="w-6 h-6 rounded-full object-cover bg-white dark:bg-[#0B0F19] ring-1 ring-white dark:ring-[#121622]"
+                        />
+                      </div>
+                      <div className="min-w-0 flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                          {doc.assignedMember?.name || 'Whole Family'}
+                        </span>
+                        {doc.assignedMember?.relationship && (
+                          <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 truncate hidden xs:inline">
+                            • {doc.assignedMember.relationship}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="shrink-0">
+                      {getExpiryBadge(doc.expiryDate)}
+                    </div>
+                  </div>
+
+                  {/* Card Title Row: Themed Icon + Title + Category */}
+                  <div className="flex items-start justify-between gap-2 mb-2">
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${visual.iconBoxBg}`}>
                         {renderDocCategoryIcon(doc.category)}
@@ -1031,16 +1094,8 @@ export default function VaultPage() {
                           <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-md ${visual.tagBg}`}>
                             {visual.badgeEmoji} {visual.label}
                           </span>
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                            • {doc.assignedMember?.name || 'Family Member'}
-                          </span>
                         </div>
                       </div>
-                    </div>
-
-                    {/* Expiry Badge */}
-                    <div className="flex flex-col items-end gap-1 shrink-0">
-                      {getExpiryBadge(doc.expiryDate)}
                     </div>
                   </div>
 
@@ -1214,8 +1269,21 @@ export default function VaultPage() {
                             </span>
                           )}
                         </div>
-                        <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate font-mono">
-                          {doc.category} • {doc.assignedMember?.name || 'Whole Family'}
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <img
+                            src={
+                              doc.assignedMember?.avatar ||
+                              `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(doc.assignedMember?.name || 'Family')}`
+                            }
+                            alt={doc.assignedMember?.name || 'Family'}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            className="w-4 h-4 rounded-full object-cover ring-1 ring-sky-500/40 shrink-0"
+                          />
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate font-medium">
+                            {doc.assignedMember?.name || 'Whole Family'} • {doc.category}
+                          </span>
                         </div>
                       </div>
                     </Link>
@@ -1347,7 +1415,20 @@ export default function VaultPage() {
                       </td>
 
                       <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white">
-                        {doc.assignedMember?.name || 'Whole Family'}
+                        <div className="flex items-center gap-2">
+                          <img
+                            src={
+                              doc.assignedMember?.avatar ||
+                              `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(doc.assignedMember?.name || 'Family')}`
+                            }
+                            alt={doc.assignedMember?.name || 'Family'}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            className="w-6 h-6 rounded-full object-cover ring-1 ring-sky-500/40 shrink-0"
+                          />
+                          <span className="truncate">{doc.assignedMember?.name || 'Whole Family'}</span>
+                        </div>
                       </td>
 
                       <td className="px-4 py-3">
@@ -1723,6 +1804,7 @@ export default function VaultPage() {
         <Camera size={16} strokeWidth={2.2} />
         <span>Scan Doc</span>
       </Link>
+      <DocConverterModal isOpen={isConverterOpen} onClose={() => setIsConverterOpen(false)} />
     </div>
   );
 }

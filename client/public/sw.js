@@ -1,7 +1,8 @@
 // GharVault Progressive Web App Service Worker
-// Version: 2.5.2
+// Version: 3.0.0 (Low-Data Cache-First Assets + Offline Document Vault)
 
-const CACHE_NAME = 'dastavej-cache-v2';
+const CACHE_NAME = 'dastavej-cache-v3';
+const DOC_DATA_CACHE = 'dastavej-docs-v1';
 const PRECACHE_ASSETS = [
   '/',
   '/manifest.json',
@@ -22,7 +23,7 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// Activate Event — cleanup old caches
+// Activate Event — cleanup old app shell caches (keep DOC_DATA_CACHE unless cleared on logout)
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
@@ -30,7 +31,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys.map((key) => {
-            if (key !== CACHE_NAME) {
+            if (key !== CACHE_NAME && key !== DOC_DATA_CACHE) {
               return caches.delete(key);
             }
             return null;
@@ -41,45 +42,95 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Fetch Event — STRICTLY REQUIRED by Chromium for PWA Installation ('beforeinstallprompt')
+// Security: Clear offline document files on logout
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'CLEAR_OFFLINE_CACHE') {
+    caches.delete(DOC_DATA_CACHE).catch(() => {});
+  }
+});
+
+// Fetch Event — Low-Data Cache-First for immutable assets + Offline Document Raw Files
 self.addEventListener('fetch', (event) => {
-  // Let browser handle non-GET, API calls, and browser extensions directly
   if (
     event.request.method !== 'GET' ||
-    event.request.url.includes('/api/') ||
     event.request.url.startsWith('chrome-extension:')
   ) {
     return;
   }
 
+  const url = new URL(event.request.url);
+  const isDocRawFile =
+    url.pathname.includes('/api/documents/') && url.pathname.endsWith('/raw');
+
+  // 1. Viewed Document Files (/raw): Network-First + Offline Cache Fallback
+  if (isDocRawFile) {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const clone = networkResponse.clone();
+            caches.open(DOC_DATA_CACHE).then((cache) => {
+              cache.put(event.request, clone).catch(() => {});
+            });
+          }
+          return networkResponse;
+        })
+        .catch(async () => {
+          const cachedDoc = await caches.match(event.request);
+          return cachedDoc || Response.error();
+        })
+    );
+    return;
+  }
+
+  // Let api.js handle JSON /api/ calls (has scoped localStorage offline cache)
+  if (url.pathname.includes('/api/')) {
+    return;
+  }
+
+  // 2. Immutable Hashed Static Assets (/assets/*, icons, manifest): Cache-First (~90% less data!)
+  const isImmutableAsset =
+    url.origin === self.location.origin &&
+    (url.pathname.startsWith('/assets/') ||
+      /\.(svg|png|jpg|jpeg|webp|woff2?|css|js|json)$/i.test(url.pathname));
+
+  if (isImmutableAsset) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, clone).catch(() => {});
+            });
+          }
+          return networkResponse;
+        });
+      })
+    );
+    return;
+  }
+
+  // 3. HTML Navigation: Network-First with Offline Shell Fallback
   event.respondWith(
     fetch(event.request)
       .then((networkResponse) => {
-        // Cache successful local GET requests
-        if (
-          networkResponse &&
-          networkResponse.status === 200 &&
-          networkResponse.type === 'basic' &&
-          !event.request.url.includes('/api/')
-        ) {
-          const responseClone = networkResponse.clone();
+        if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+          const clone = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseClone).catch(() => {});
+            cache.put(event.request, clone).catch(() => {});
           });
         }
         return networkResponse;
       })
       .catch(async () => {
-        // Offline cache fallback
         const cached = await caches.match(event.request);
         if (cached) return cached;
-
-        // SPA Navigation fallback
         if (event.request.mode === 'navigate') {
           const fallback = await caches.match('/');
           if (fallback) return fallback;
         }
-
         return Response.error();
       })
   );

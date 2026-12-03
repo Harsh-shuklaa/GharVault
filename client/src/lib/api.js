@@ -35,13 +35,36 @@ const getHeaders = (isFormData = false) => {
   return headers;
 };
 
-// Lightweight in-flight deduplication + short-TTL GET cache (auto-invalidated on mutations)
+// Lightweight in-flight deduplication + short-TTL GET cache + Offline localStorage fallback
 const GET_CACHE_TTL_MS = 8000;
 const getCache = new Map();
 const inflightRequests = new Map();
 
 const getCacheKey = (url, headers = {}) =>
   `${headers['Authorization'] || ''}|${headers['x-family-id'] || ''}|${url}`;
+
+const getOfflineStorageKey = (url, headers = {}) =>
+  `gv_offline_${headers['x-family-id'] || 'default'}_${url}`;
+
+const isOfflineCacheableUrl = (url = '') =>
+  /\/(documents|family\/members|family\/current|family\/emergency|categories)(\/|\?|$)/.test(url);
+
+const saveOfflineSnapshot = (key, data) => {
+  try {
+    localStorage.setItem(key, JSON.stringify({ data, savedAt: Date.now() }));
+  } catch (e) {}
+};
+
+const readOfflineSnapshot = (key) => {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.data || null;
+  } catch {
+    return null;
+  }
+};
 
 const request = async (url, options = {}) => {
   const method = (options.method || 'GET').toUpperCase();
@@ -74,7 +97,19 @@ const request = async (url, options = {}) => {
         }
 
         getCache.set(key, { data, ts: Date.now() });
+        if (isOfflineCacheableUrl(url)) {
+          saveOfflineSnapshot(getOfflineStorageKey(url, options.headers), data);
+        }
         return data;
+      } catch (err) {
+        // Offline / Network error fallback: serve last saved local snapshot for Vault & Family docs
+        if (err?.status === undefined && isOfflineCacheableUrl(url)) {
+          const offlineData = readOfflineSnapshot(getOfflineStorageKey(url, options.headers));
+          if (offlineData) {
+            return offlineData;
+          }
+        }
+        throw err;
       } finally {
         inflightRequests.delete(key);
       }
@@ -111,6 +146,22 @@ const request = async (url, options = {}) => {
 export const api = {
   invalidateCache() {
     getCache.clear();
+  },
+  clearOfflineCache() {
+    getCache.clear();
+    try {
+      const keysToRemove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('gv_offline_')) keysToRemove.push(k);
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+    } catch {}
+    try {
+      if (navigator.serviceWorker?.controller) {
+        navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_OFFLINE_CACHE' });
+      }
+    } catch {}
   },
   // Auth
   async syncAuth(userData = {}) {
@@ -291,11 +342,12 @@ export const api = {
     });
   },
 
-  async scanDocument(formData) {
+  async scanDocument(formData, options = {}) {
     return request(`${API_BASE}/documents/ai-scan`, {
       method: 'POST',
       headers: getHeaders(true),
       body: formData,
+      signal: options.signal,
     });
   },
 
@@ -307,19 +359,21 @@ export const api = {
     });
   },
 
-  async askVaultAI(query) {
+  async askVaultAI(query, options = {}) {
     return request(`${API_BASE}/documents/ask-ai`, {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify({ query }),
+      signal: options.signal,
     });
   },
 
-  async askVaultAIAudio(formData) {
+  async askVaultAIAudio(formData, options = {}) {
     return request(`${API_BASE}/documents/ask-ai-audio`, {
       method: 'POST',
       headers: getHeaders(true),
       body: formData,
+      signal: options.signal,
     });
   },
 
@@ -349,6 +403,14 @@ export const api = {
       }
       throw err;
     }
+  },
+
+  async detectDocumentBounds(payload) {
+    return request(`${API_BASE}/documents/detect-bounds`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(payload),
+    });
   },
 
   async createShareLink(id, options = {}) {
@@ -589,6 +651,52 @@ export const api = {
 
   async getGatexStats() {
     return request(`${API_BASE}/gatex/stats`, {
+      headers: getHeaders(),
+    });
+  },
+
+  // Gas Cylinder Tracker
+  async getGasSummary() {
+    return request(`${API_BASE}/gas`, {
+      headers: getHeaders(),
+    });
+  },
+
+  async addGasCylinder(data) {
+    return request(`${API_BASE}/gas`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(data),
+    });
+  },
+
+  async startGasCylinder(id, data = {}) {
+    return request(`${API_BASE}/gas/${id}/start`, {
+      method: 'PATCH',
+      headers: getHeaders(),
+      body: JSON.stringify(data),
+    });
+  },
+
+  async deliverGasCylinder(id, data = {}) {
+    return request(`${API_BASE}/gas/${id}/deliver`, {
+      method: 'PATCH',
+      headers: getHeaders(),
+      body: JSON.stringify(data),
+    });
+  },
+
+  async markGasCylinderEmpty(id, data = {}) {
+    return request(`${API_BASE}/gas/${id}/empty`, {
+      method: 'PATCH',
+      headers: getHeaders(),
+      body: JSON.stringify(data),
+    });
+  },
+
+  async deleteGasCylinder(id) {
+    return request(`${API_BASE}/gas/${id}`, {
+      method: 'DELETE',
       headers: getHeaders(),
     });
   },

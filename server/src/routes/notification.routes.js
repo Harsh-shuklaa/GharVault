@@ -6,6 +6,7 @@ import Document from '../models/Document.js';
 import User from '../models/User.js';
 import { sendPushToFamily } from '../services/pushNotification.service.js';
 import { isConnected } from '../config/db.js';
+import { checkAndNotifyLowGasCylinders } from './gas.routes.js';
 
 const router = express.Router();
 
@@ -268,6 +269,20 @@ router.get('/', async (req, res) => {
         }
       } catch (expErr) {
         console.warn('[Notification Route] Expiry reminder warning:', expErr.message);
+      }
+
+      // Smart 5-Day Gas Cylinder Low Alert
+      try {
+        if (targetFamilyId) {
+          const gasAlerts = await checkAndNotifyLowGasCylinders(targetFamilyId);
+          for (const gNotif of gasAlerts) {
+            if (!notifs.some((n) => String(n._id) === String(gNotif._id))) {
+              notifs.unshift(gNotif);
+            }
+          }
+        }
+      } catch (gasErr) {
+        console.warn('[Notification Route] Gas alert warning:', gasErr.message);
       }
     } catch (kycErr) {
       console.warn('[Notification Route] KYC check warning:', kycErr.message);

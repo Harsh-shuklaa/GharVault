@@ -6,6 +6,32 @@ import mongoose from 'mongoose';
 export function fallbackVaultAssistant({ query = '', familyMembers = [], documents = [], currentUser = null }) {
   const q = query.toLowerCase().trim();
 
+  // 0. App Guide / How-To Intents (Offline-safe help with 1-tap navigation)
+  if (/\b(upload|2-sided|two sided|front.*back|kaise upload)\b/i.test(q)) {
+    return {
+      answer:
+        '2-sided document (jaise Aadhaar/PAN/DL) upload karne ke liye:\n1. **Upload Document** page par jayein.\n2. **Front Side** aur **Back Side** dono photos select karein (ya PDF).\n3. Doxie AI automatically number, holder name aur expiry scan karke sahi family member se link kar degi.',
+      copyableValue: null,
+      sourceDocId: null,
+      sourceDocTitle: null,
+      matchedDocs: [],
+      navigationRoute: '/vault/upload',
+      navigationLabel: 'Open Upload Page',
+    };
+  }
+  if (/\b(member|family|tree|add.*member|kaise add|invite)\b/i.test(q) && /\b(add|kaise|how|create|invite|use)\b/i.test(q)) {
+    return {
+      answer:
+        'Family member add karne ke liye **Family Directory** page par jaakar **+ Add Member** par click karein, unka naam aur relation bharein — aap unka account ya invite link bhi share kar sakte hain.',
+      copyableValue: null,
+      sourceDocId: null,
+      sourceDocTitle: null,
+      matchedDocs: [],
+      navigationRoute: '/family',
+      navigationLabel: 'Open Family Directory',
+    };
+  }
+
   // 1. Resolve target member from query
   let targetMember = null;
 
@@ -450,10 +476,11 @@ JSON Schema:
       },
     };
 
-    // Parallel Model Racing: Race top Flash models simultaneously for instant response
+    // Parallel Model Racing: Race working Flash models simultaneously for instant response
     const modelsToRace = [
-      'gemini-3.8-flash',
-      'gemini-3.5-flash',
+      'gemini-3-flash-preview',
+      'gemini-flash-lite-latest',
+      'gemini-3.1-flash-lite-preview',
     ];
 
     const abortControllers = modelsToRace.map(() => new AbortController());

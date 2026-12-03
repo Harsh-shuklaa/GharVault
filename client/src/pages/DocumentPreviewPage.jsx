@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { api } from '../lib/api';
+import DocConverterModal from '../components/common/DocConverterModal';
 import { useAuth } from '../context/AuthContext';
 import {
   ArrowLeft,
@@ -97,6 +98,7 @@ export default function DocumentPreviewPage() {
   const [isMpinLocked, setIsMpinLocked] = useState(false);
   const [showMpinModal, setShowMpinModal] = useState(false);
   const [isTogglingMpin, setIsTogglingMpin] = useState(false);
+  const [isConverterOpen, setIsConverterOpen] = useState(false);
   const [mpinFeedback, setMpinFeedback] = useState('');
 
   // Privacy Masking for Document ID
@@ -1330,6 +1332,22 @@ export default function DocumentPreviewPage() {
                   <span>{visual.badgeEmoji}</span>
                   <span className="hidden xs:inline">{visual.label}</span>
                 </span>
+
+                {/* Instagram-style Owner Avatar + Name Chip */}
+                <div className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#182030] border border-slate-200 dark:border-[#263147] shrink-0">
+                  <img
+                    src={
+                      doc.assignedMember?.avatar ||
+                      `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(doc.assignedMember?.name || 'Family')}`
+                    }
+                    alt={doc.assignedMember?.name || 'Family'}
+                    referrerPolicy="no-referrer"
+                    className="w-5 h-5 rounded-full object-cover ring-1 ring-sky-500/50 shrink-0"
+                  />
+                  <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 max-w-[100px] sm:max-w-[160px] truncate">
+                    {doc.assignedMember?.name || 'Whole Family'}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -1366,6 +1384,17 @@ export default function DocumentPreviewPage() {
                   )}
                 </div>
               )}
+
+              {/* Convert Format (PDF <-> JPG/PNG/WEBP/Compress) */}
+              <button
+                type="button"
+                onClick={() => setIsConverterOpen(true)}
+                className="px-2.5 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-500/10 hover:bg-sky-100 dark:hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 text-xs font-bold flex items-center gap-1.5 border border-sky-200 dark:border-sky-500/30 transition-colors cursor-pointer"
+                title="Convert to PDF / JPG / PNG / Compress"
+              >
+                <Sparkles size={13} />
+                <span className="hidden sm:inline">Convert</span>
+              </button>
 
               {/* Edit Details */}
               <button
@@ -3698,6 +3727,12 @@ export default function DocumentPreviewPage() {
         </div>
       </div>
     </div>
+
+    <DocConverterModal
+      isOpen={isConverterOpen}
+      onClose={() => setIsConverterOpen(false)}
+      initialSource={fileUrl ? { url: fileUrl, name: doc?.title || 'document', isPdf: Boolean(isPdf) } : null}
+    />
     </div>
   );
 }

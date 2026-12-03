@@ -726,6 +726,13 @@ export default function DashboardPage() {
       {/* ================= MOBILE COMPACT CATEGORY PILLS (< 768px) ================= */}
       <div className="relative z-10 md:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 -mx-1 px-1">
         <Link
+          to="/gas"
+          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-orange-500/10 dark:bg-orange-500/15 border border-orange-500/30 text-xs font-bold text-orange-600 dark:text-orange-400 shadow-2xs"
+        >
+          <span>🔥</span>
+          <span>Gas Cylinder</span>
+        </Link>
+        <Link
           to={`/vault?category=${encodeURIComponent('ID Cards')}${selectedMemberId !== 'ALL' ? `&member=${selectedMemberId}` : ''}`}
           className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-[#121622] border border-slate-200 dark:border-[#1E293B] text-xs font-bold text-slate-800 dark:text-slate-200 shadow-2xs"
         >
@@ -758,6 +765,29 @@ export default function DashboardPage() {
           <span className="text-[10px] font-mono text-amber-500">({categoryCounts.billsCount})</span>
         </Link>
       </div>
+
+      {/* ================= MOBILE 1-TAP GAS CYLINDER QUICK CARD ================= */}
+      <Link
+        to="/gas"
+        className="relative z-10 md:hidden flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-white dark:bg-[#121622] border border-slate-200 dark:border-[#1E293B] shadow-xs active:scale-[0.99] transition-all"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-orange-500/15 border border-orange-500/25 text-orange-500 flex items-center justify-center shrink-0 text-lg">
+            🔥
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+              Gas Cylinder Tracker
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              Kitne din bache hain &amp; 1-tap refill booking
+            </div>
+          </div>
+        </div>
+        <span className="shrink-0 px-3 py-1.5 rounded-xl bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 text-white text-[11px] font-bold shadow-xs border border-sky-400/30">
+          Open →
+        </span>
+      </Link>
 
       {/* ================= 3. 4 BIG VISUAL FAMILY CATEGORIES (DESKTOP/TABLET >= 768px) ================= */}
       <div className="relative z-10 hidden md:grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3.5">

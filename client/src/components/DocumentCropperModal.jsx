@@ -11,7 +11,11 @@ import {
   Sun,
   Eye,
   RefreshCw,
+  Wand2,
+  CreditCard,
+  Loader2,
 } from 'lucide-react';
+import { api } from '../lib/api';
 import {
   distance,
   cropDocument,
@@ -30,9 +34,13 @@ export default function DocumentCropperModal({
   const [imageObj, setImageObj] = useState(null);
   const [corners, setCorners] = useState([]); // [TL, TR, BR, BL] in image coordinates
   const [activeCornerIdx, setActiveCornerIdx] = useState(null);
-  const [filterMode, setFilterMode] = useState('magic'); // 'magic', 'bw', 'original'
+  const [activeEdgeIdx, setActiveEdgeIdx] = useState(null);
+  const [filterMode, setFilterMode] = useState('magic'); // 'magic', 'whitebg', 'bw', 'original'
   const [qualityPreset, setQualityPreset] = useState('balanced'); // 'light' | 'balanced' | 'hd'
   const [isComparing, setIsComparing] = useState(false);
+  const [previewDataUrl, setPreviewDataUrl] = useState(null);
+  const [isAiSnapping, setIsAiSnapping] = useState(false);
+  const [aiSnapError, setAiSnapError] = useState('');
   const [rotationAngle, setRotationAngle] = useState(0);
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
   const [isProcessing, setIsProcessing] = useState(false);
@@ -41,6 +49,7 @@ export default function DocumentCropperModal({
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const loupeCanvasRef = useRef(null);
+  const userAdjustedRef = useRef(false);
 
   const formatFileSize = (bytes) => {
     if (!bytes) return '0 KB';
@@ -92,6 +101,7 @@ export default function DocumentCropperModal({
   // Load image when file changes
   useEffect(() => {
     if (!isOpen || !file) return;
+    userAdjustedRef.current = false;
 
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -101,7 +111,7 @@ export default function DocumentCropperModal({
       setImageSrc(url);
       setRotationAngle(0);
       setFilterMode('magic');
-      // Set initial corners with smart 6% margin
+      // Safe 5% margin so text/photo/QR is never cut off; user can drag any corner to straighten
       setCorners(getInitialCorners(img.naturalWidth, img.naturalHeight));
     };
     img.src = url;
@@ -177,30 +187,80 @@ export default function DocumentCropperModal({
     [getScaleInfo, imageObj]
   );
 
-  // Pointer event handlers for dragging corners
+  const edgeStartRef = useRef(null);
+
+  // Pointer event handlers for dragging corners & edge midpoint bars
   const handlePointerDown = (idx) => (e) => {
     e.preventDefault();
     e.stopPropagation();
+    userAdjustedRef.current = true;
+    setActiveEdgeIdx(null);
     setActiveCornerIdx(idx);
   };
 
+  const handleEdgePointerDown = (edgeIdx) => (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    userAdjustedRef.current = true;
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    edgeStartRef.current = {
+      pt: toImageCoords(clientX, clientY),
+      corners: corners.map((c) => ({ ...c })),
+    };
+    setActiveCornerIdx(null);
+    setActiveEdgeIdx(edgeIdx);
+  };
+
   const handlePointerMove = (e) => {
-    if (activeCornerIdx === null || !imageObj) return;
+    if ((activeCornerIdx === null && activeEdgeIdx === null) || !imageObj) return;
     e.preventDefault();
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-
     const newPt = toImageCoords(clientX, clientY);
 
-    setCorners((prev) => {
-      const copy = [...prev];
-      copy[activeCornerIdx] = newPt;
-      return copy;
-    });
+    if (activeCornerIdx !== null) {
+      setCorners((prev) => {
+        const copy = [...prev];
+        copy[activeCornerIdx] = newPt;
+        return copy;
+      });
+      return;
+    }
+
+    if (activeEdgeIdx !== null && edgeStartRef.current) {
+      const { pt: startPt, corners: orig } = edgeStartRef.current;
+      const dx = newPt.x - startPt.x;
+      const dy = newPt.y - startPt.y;
+      const clampX = (v) => Math.max(0, Math.min(imageObj.naturalWidth, v));
+      const clampY = (v) => Math.max(0, Math.min(imageObj.naturalHeight, v));
+
+      // edgeIdx: 0=Top(0,1), 1=Right(1,2), 2=Bottom(2,3), 3=Left(3,0)
+      const pairMap = [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 0],
+      ];
+      const [i1, i2] = pairMap[activeEdgeIdx];
+      setCorners(() => {
+        const next = orig.map((c) => ({ ...c }));
+        if (activeEdgeIdx === 0 || activeEdgeIdx === 2) {
+          next[i1].y = clampY(orig[i1].y + dy);
+          next[i2].y = clampY(orig[i2].y + dy);
+        } else {
+          next[i1].x = clampX(orig[i1].x + dx);
+          next[i2].x = clampX(orig[i2].x + dx);
+        }
+        return next;
+      });
+    }
   };
 
   const handlePointerUp = () => {
     setActiveCornerIdx(null);
+    setActiveEdgeIdx(null);
+    edgeStartRef.current = null;
   };
 
   // Rotate image 90° clockwise
@@ -213,14 +273,16 @@ export default function DocumentCropperModal({
     rotatedImg.onload = () => {
       setImageObj(rotatedImg);
       setImageSrc(newUrl);
+      userAdjustedRef.current = false;
       setCorners(getInitialCorners(rotatedImg.naturalWidth, rotatedImg.naturalHeight));
     };
     rotatedImg.src = newUrl;
   };
 
-  // Reset corners to 6% margin
+  // Reset corners to safe 5% margin
   const handleResetCorners = () => {
     if (!imageObj) return;
+    userAdjustedRef.current = false;
     setCorners(getInitialCorners(imageObj.naturalWidth, imageObj.naturalHeight));
   };
 
@@ -233,6 +295,80 @@ export default function DocumentCropperModal({
       { x: imageObj.naturalWidth, y: imageObj.naturalHeight },
       { x: 0, y: imageObj.naturalHeight },
     ]);
+  };
+
+  // Quick Aspect Ratio Presets ('idcard' = 1.586:1, 'a4' = 1:1.414)
+  const handleApplyPreset = (preset) => {
+    if (!imageObj) return;
+    const w = imageObj.naturalWidth;
+    const h = imageObj.naturalHeight;
+    const targetRatio = preset === 'idcard' ? 1.586 : 1 / 1.414;
+    let boxW = w * 0.86;
+    let boxH = boxW / targetRatio;
+    if (boxH > h * 0.86) {
+      boxH = h * 0.86;
+      boxW = boxH * targetRatio;
+    }
+    const x1 = (w - boxW) / 2;
+    const y1 = (h - boxH) / 2;
+    setCorners([
+      { x: x1, y: y1 },
+      { x: x1 + boxW, y: y1 },
+      { x: x1 + boxW, y: y1 + boxH },
+      { x: x1, y: y1 + boxH },
+    ]);
+  };
+
+  // On-Demand Gemini Vision AI Auto-Snap (360px tiny thumbnail)
+  const handleAiAutoSnap = async () => {
+    if (!imageObj || isAiSnapping) return;
+    setIsAiSnapping(true);
+    setAiSnapError('');
+    try {
+      const targetW = Math.min(360, imageObj.naturalWidth);
+      const scale = targetW / imageObj.naturalWidth;
+      const targetH = Math.max(60, Math.round(imageObj.naturalHeight * scale));
+      const thumb = document.createElement('canvas');
+      thumb.width = targetW;
+      thumb.height = targetH;
+      thumb.getContext('2d').drawImage(imageObj, 0, 0, targetW, targetH);
+      const b64 = thumb.toDataURL('image/jpeg', 0.78);
+
+      const res = await api.detectDocumentBounds({ imageBase64: b64, mimeType: 'image/jpeg' });
+      const b = res?.bounds;
+      if (b) {
+        const x1 = (b.xmin / 1000) * imageObj.naturalWidth;
+        const y1 = (b.ymin / 1000) * imageObj.naturalHeight;
+        const x2 = (b.xmax / 1000) * imageObj.naturalWidth;
+        const y2 = (b.ymax / 1000) * imageObj.naturalHeight;
+        setCorners([
+          { x: x1, y: y1 },
+          { x: x2, y: y1 },
+          { x: x2, y: y2 },
+          { x: x1, y: y2 },
+        ]);
+      }
+    } catch (err) {
+      const msg =
+        err?.status === 404
+          ? 'Backend restart/deploy required for AI Snap'
+          : err?.message || 'AI snap unavailable — drag corners manually';
+      setAiSnapError(msg);
+      setTimeout(() => setAiSnapError(''), 4000);
+    } finally {
+      setIsAiSnapping(false);
+    }
+  };
+
+  // Toggle Live Output Preview (straightened + enhanced)
+  const handleTogglePreview = () => {
+    if (previewDataUrl) {
+      setPreviewDataUrl(null);
+      return;
+    }
+    if (!imageObj || corners.length !== 4) return;
+    const resultCanvas = cropDocument(imageObj, corners, filterMode);
+    setPreviewDataUrl(resultCanvas.toDataURL('image/jpeg', 0.85));
   };
 
   // Apply native clean crop and generate optimized File
@@ -390,6 +526,8 @@ export default function DocumentCropperModal({
                   ? 'none'
                   : filterMode === 'bw'
                   ? 'grayscale(100%) contrast(155%) brightness(108%)'
+                  : filterMode === 'whitebg'
+                  ? 'contrast(120%) brightness(112%) saturate(108%)'
                   : filterMode === 'magic'
                   ? 'contrast(116%) brightness(106%) saturate(112%)'
                   : 'none',
@@ -416,7 +554,7 @@ export default function DocumentCropperModal({
                 y="0"
                 width="100%"
                 height="100%"
-                fill="rgba(9, 10, 15, 0.68)"
+                fill={filterMode === 'whitebg' && !isComparing ? 'rgba(255, 255, 255, 0.85)' : 'rgba(9, 10, 15, 0.68)'}
                 mask="url(#cropMask)"
               />
 
@@ -458,6 +596,60 @@ export default function DocumentCropperModal({
                 </div>
               );
             })}
+
+            {/* 4 Edge Midpoint Slide Bars (Top, Right, Bottom, Left) */}
+            {displayCorners.length === 4 &&
+              [
+                [0, 1, true],
+                [1, 2, false],
+                [2, 3, true],
+                [3, 0, false],
+              ].map(([i1, i2, isHorizontal], eIdx) => {
+                const mx = (displayCorners[i1].x + displayCorners[i2].x) / 2 - offsetX;
+                const my = (displayCorners[i1].y + displayCorners[i2].y) / 2 - offsetY;
+                return (
+                  <div
+                    key={`edge-${eIdx}`}
+                    onMouseDown={handleEdgePointerDown(eIdx)}
+                    onTouchStart={handleEdgePointerDown(eIdx)}
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 z-20 flex items-center justify-center cursor-pointer ${
+                      isHorizontal ? 'w-10 h-6 cursor-ns-resize' : 'w-6 h-10 cursor-ew-resize'
+                    }`}
+                    style={{ left: mx, top: my }}
+                    title="Drag edge"
+                  >
+                    <div
+                      className={`rounded-full bg-white border border-sky-500 shadow-md transition-transform ${
+                        activeEdgeIdx === eIdx ? 'scale-125 bg-sky-400' : ''
+                      } ${isHorizontal ? 'w-6 h-1.5' : 'w-1.5 h-6'}`}
+                    />
+                  </div>
+                );
+              })}
+
+            {/* Live Result Preview Overlay */}
+            {previewDataUrl && (
+              <div
+                onClick={() => setPreviewDataUrl(null)}
+                className="fixed inset-0 z-40 bg-black/90 flex flex-col items-center justify-center p-4 gap-3"
+              >
+                <div className="text-xs font-bold text-sky-400 uppercase tracking-wider">
+                  Final Output Preview ({filterMode})
+                </div>
+                <img
+                  src={previewDataUrl}
+                  alt="Cropped Preview"
+                  className="max-w-full max-h-[75vh] rounded-xl border border-slate-700 shadow-2xl object-contain bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => setPreviewDataUrl(null)}
+                  className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
+                >
+                  Back to Cropper
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -480,6 +672,19 @@ export default function DocumentCropperModal({
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Magic</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterMode('whitebg')}
+                title="Keep full frame & turn outer background pure white"
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer ${
+                  filterMode === 'whitebg'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-400 hover:text-white hover:bg-[#182030]'
+                }`}
+              >
+                <Sun className="w-3.5 h-3.5" />
+                <span>White BG</span>
               </button>
               <button
                 type="button"
@@ -556,6 +761,46 @@ export default function DocumentCropperModal({
                 <Maximize2 className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Full</span>
               </button>
+              <button
+                type="button"
+                onClick={() => handleApplyPreset('idcard')}
+                className="p-2 rounded-xl bg-[#121622] hover:bg-[#182030] text-slate-300 hover:text-white border border-[#1E293B] transition-colors flex items-center gap-1 text-xs font-medium cursor-pointer"
+                title="ID Card aspect frame (Aadhaar / PAN / DL)"
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">ID Card</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleApplyPreset('a4')}
+                className="p-2 rounded-xl bg-[#121622] hover:bg-[#182030] text-slate-300 hover:text-white border border-[#1E293B] transition-colors flex items-center gap-1 text-xs font-medium cursor-pointer"
+                title="A4 Paper frame"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">A4</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleAiAutoSnap}
+                disabled={isAiSnapping}
+                className="p-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/35 transition-colors flex items-center gap-1.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                title="Detect exact document edges with Gemini AI"
+              >
+                {isAiSnapping ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
+                <span>AI Snap</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleTogglePreview}
+                className="p-2 rounded-xl bg-[#121622] hover:bg-[#182030] text-emerald-300 hover:text-emerald-200 border border-emerald-500/30 transition-colors flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+                title="Preview final straightened & enhanced output"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Preview</span>
+              </button>
+              {aiSnapError && (
+                <span className="text-[11px] text-amber-400 font-medium">{aiSnapError}</span>
+              )}
               {filterMode !== 'original' && (
                 <button
                   type="button"

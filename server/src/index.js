@@ -28,6 +28,7 @@ import exportRoutes from './routes/export.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
 import userRoutes from './routes/user.routes.js';
 import pushRoutes from './routes/push.routes.js';
+import gasRoutes, { checkAndNotifyLowGasCylinders } from './routes/gas.routes.js';
 import { gatexMiddleware, gatexRouter } from './gatex/index.js';
 
 const app = express();
@@ -56,6 +57,7 @@ app.use('/api/categories', categoryRoutes);
 app.use('/api/export', exportRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/push', pushRoutes);
+app.use('/api/gas', gasRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
@@ -113,6 +115,14 @@ const startServer = async () => {
       console.log(`📍  API Health: http://localhost:${PORT}/api/health`);
       console.log(`🔒  Zero-Knowledge Encryption: Active (256-bit AES)`);
       console.log(`====================================================`);
+
+      // Automatic 5-day Gas Cylinder refill notification check (on startup + every 6 hours)
+      setTimeout(() => {
+        checkAndNotifyLowGasCylinders().catch(() => {});
+      }, 15000);
+      setInterval(() => {
+        checkAndNotifyLowGasCylinders().catch(() => {});
+      }, 6 * 60 * 60 * 1000);
     });
 
     server.on('error', (err) => {

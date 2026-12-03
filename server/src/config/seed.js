@@ -16,6 +16,7 @@ export const memoryStore = {
   notifications: [],
   quorumRequests: [],
   breakGlassSessions: [],
+  gasCylinders: [],
 };
 
 export const defaultCategories = [

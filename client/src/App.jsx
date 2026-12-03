@@ -26,6 +26,7 @@ const PermissionsMatrixPage = lazy(() => import('./pages/PermissionsMatrixPage')
 const BreakGlassPage = lazy(() => import('./pages/BreakGlassPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
+const GasTrackerPage = lazy(() => import('./pages/GasTrackerPage'));
 const PublicShareViewPage = lazy(() => import('./pages/PublicShareViewPage'));
 
 function PageFallback() {
@@ -70,6 +71,7 @@ export default function App() {
                     <Route path="/break-glass" element={<BreakGlassPage />} />
                     <Route path="/settings" element={<SettingsPage />} />
                     <Route path="/notifications" element={<NotificationsPage />} />
+                    <Route path="/gas" element={<GasTrackerPage />} />
                   </Route>
                 </Route>
 

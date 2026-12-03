@@ -1153,6 +1153,107 @@ router.post('/check-duplicate', async (req, res) => {
   }
 });
 
+// POST /api/documents/detect-bounds — On-Demand AI Document Bounding Box (0..1000 normalized)
+router.post('/detect-bounds', async (req, res) => {
+  try {
+    const { imageBase64, mimeType = 'image/jpeg' } = req.body || {};
+    if (!imageBase64) {
+      return res.status(400).json({ error: 'Image thumbnail is required.' });
+    }
+
+    const customKey = req.headers['x-gemini-api-key'];
+    const apiKey = (customKey && customKey.trim()) || process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return res.status(503).json({ error: 'Gemini API key not configured.' });
+    }
+
+    const prompt =
+      'Locate the main document, ID card, paper, receipt, or certificate in this image. Return ONLY valid JSON with normalized 0-1000 coordinates: {"ymin": number, "xmin": number, "ymax": number, "xmax": number}. Exclude surrounding table, floor, bedsheet, or hands holding edges.';
+
+    const models = ['gemini-flash-lite-latest', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview'];
+    const cleanB64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
+
+    let parsed = null;
+    for (const modelName of models) {
+      try {
+        const controller = new AbortController();
+        const tid = setTimeout(() => controller.abort(), 9000);
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    { text: prompt },
+                    { inline_data: { mime_type: mimeType, data: cleanB64 } },
+                  ],
+                },
+              ],
+              generationConfig: {
+                temperature: 0.1,
+                response_mime_type: 'application/json',
+              },
+            }),
+          }
+        );
+        clearTimeout(tid);
+        if (!resp.ok) {
+          console.warn(`[DetectBounds] ${modelName} status ${resp.status}`);
+          continue;
+        }
+        const json = await resp.json();
+        const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!rawText) continue;
+        const cleanJson = rawText.replace(/```json|```/gi, '').trim();
+        let candidate = JSON.parse(cleanJson);
+        if (Array.isArray(candidate)) candidate = candidate[0];
+        if (Array.isArray(candidate?.box_2d) && candidate.box_2d.length === 4) {
+          candidate = {
+            ymin: Number(candidate.box_2d[0]),
+            xmin: Number(candidate.box_2d[1]),
+            ymax: Number(candidate.box_2d[2]),
+            xmax: Number(candidate.box_2d[3]),
+          };
+        }
+        const ymin = Number(candidate?.ymin);
+        const xmin = Number(candidate?.xmin);
+        const ymax = Number(candidate?.ymax);
+        const xmax = Number(candidate?.xmax);
+        if (
+          Number.isFinite(ymin) &&
+          Number.isFinite(xmin) &&
+          Number.isFinite(ymax) &&
+          Number.isFinite(xmax) &&
+          ymax > ymin + 50 &&
+          xmax > xmin + 50
+        ) {
+          parsed = {
+            ymin: Math.max(0, Math.min(1000, ymin)),
+            xmin: Math.max(0, Math.min(1000, xmin)),
+            ymax: Math.max(0, Math.min(1000, ymax)),
+            xmax: Math.max(0, Math.min(1000, xmax)),
+          };
+          break;
+        }
+      } catch (e) {
+        console.warn(`[DetectBounds] ${modelName} error:`, e.message);
+      }
+    }
+
+    if (!parsed) {
+      return res.status(503).json({ error: 'Could not detect document bounds right now.' });
+    }
+
+    return res.json({ success: true, bounds: parsed });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/documents/upload
 router.post('/upload', (req, res, next) => {
   upload.single('file')(req, res, (err) => {

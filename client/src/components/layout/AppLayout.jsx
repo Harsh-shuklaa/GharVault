@@ -24,6 +24,7 @@ import {
   X,
   Palette,
   Sparkles,
+  Flame,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -154,6 +155,7 @@ export default function AppLayout() {
     { name: 'Expiring Soon', path: '/vault?filter=expiring', icon: Clock, search: 'expiring', badge: 'Alert' },
     { name: 'Shared Links', path: '/vault?filter=shared', icon: Share2, search: 'shared' },
     { name: 'Recent Activity', path: '/activity', icon: History },
+    { name: 'Gas Cylinder', path: '/gas', icon: Flame },
   ];
 
   const isItemActive = (item) => {
