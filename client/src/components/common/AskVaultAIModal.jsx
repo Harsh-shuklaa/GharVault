@@ -16,6 +16,8 @@ import {
   VolumeX,
   Square,
   Globe,
+  Plus,
+  Upload,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
@@ -417,13 +419,23 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
     }
   };
 
+  const [showQuickMenu, setShowQuickMenu] = useState(false);
+  const activeRequestIdRef = useRef(0);
+
+  const handleStopGenerating = () => {
+    activeRequestIdRef.current += 1;
+    setLoading(false);
+  };
+
   const handleSend = async (textToSend) => {
     const q = (textToSend || query).trim();
     if (!q || loading) return;
 
     stopSpeechRecognition();
     stopTextToSpeech();
+    setShowQuickMenu(false);
 
+    const requestId = ++activeRequestIdRef.current;
     const userMsgId = 'user_' + Date.now();
     const newMsg = { id: userMsgId, role: 'user', text: q };
 
@@ -437,6 +449,7 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
 
     try {
       const res = await api.askVaultAI(q);
+      if (activeRequestIdRef.current !== requestId) return;
       const data = res?.data || {};
 
       const aiMsg = {
@@ -454,6 +467,7 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
 
       setMessages((prev) => [...prev, aiMsg]);
     } catch (err) {
+      if (activeRequestIdRef.current !== requestId) return;
       console.error('Doxie AI failed:', err);
       let errorDetail = err.message || 'Server connect nahi ho saka';
       if (err.message && (err.message.includes('Document not found') || err.message.includes('404'))) {
@@ -466,11 +480,13 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
       };
       setMessages((prev) => [...prev, errorMsg]);
     } finally {
-      setLoading(false);
-      if (window.innerWidth >= 768) {
-        setTimeout(() => {
-          textareaRef.current?.focus();
-        }, 50);
+      if (activeRequestIdRef.current === requestId) {
+        setLoading(false);
+        if (window.innerWidth >= 768) {
+          setTimeout(() => {
+            textareaRef.current?.focus();
+          }, 50);
+        }
       }
     }
   };
@@ -478,9 +494,15 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSend();
+      if (!loading) handleSend();
     } else if (e.key === 'Escape') {
-      onClose();
+      if (showQuickMenu) {
+        setShowQuickMenu(false);
+      } else if (isRecording) {
+        stopSpeechRecognition();
+      } else {
+        onClose();
+      }
     }
   };
 
@@ -784,48 +806,115 @@ export default function AskVaultAIModal({ isOpen, onClose }) {
             </div>
           )}
 
-          {/* ChatGPT Capsule Input Pill */}
-          <div className="w-full rounded-[24px] border border-slate-300/90 dark:border-[#1E293B] bg-slate-50 dark:bg-[#121622] focus-within:border-sky-500 dark:focus-within:border-sky-500/60 focus-within:bg-white dark:focus-within:bg-[#141A29] focus-within:shadow-lg focus-within:shadow-sky-500/10 p-1.5 pl-3.5 sm:pl-4 flex items-end gap-1.5 transition-all">
-            {/* Auto-Expanding Textarea (16px font prevents iOS Safari zoom) */}
+          {/* ChatGPT 2-Row Composer Pill */}
+          <div className="relative w-full rounded-[24px] border border-slate-300/90 dark:border-[#1E293B] bg-slate-50 dark:bg-[#121622] focus-within:border-sky-500 dark:focus-within:border-sky-500/60 focus-within:bg-white dark:focus-within:bg-[#141A29] focus-within:shadow-lg focus-within:shadow-sky-500/10 px-3.5 pt-2.5 pb-2 transition-all">
+            {/* Quick Actions Popover Menu */}
+            {showQuickMenu && (
+              <div className="absolute bottom-full left-0 mb-2 w-60 rounded-2xl border border-slate-200 dark:border-[#1E293B] bg-white dark:bg-[#121622] shadow-xl p-1.5 z-20 animate-fadeIn">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowQuickMenu(false);
+                    onClose();
+                    navigate('/vault/upload');
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#182030] transition-colors cursor-pointer text-left"
+                >
+                  <Upload size={14} className="text-sky-500 shrink-0" />
+                  <span>Upload New Document</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSend('Family ke emergency blood group aur insurance details dikhao')}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#182030] transition-colors cursor-pointer text-left"
+                >
+                  <Sparkles size={14} className="text-emerald-500 shrink-0" />
+                  <span>Emergency & Insurance</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSend('Kaunse documents jald expire hone wale hain?')}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#182030] transition-colors cursor-pointer text-left"
+                >
+                  <FileText size={14} className="text-amber-500 shrink-0" />
+                  <span>Check Expiring Docs</span>
+                </button>
+              </div>
+            )}
+
+            {/* Top Row: Full-Width Auto-Expanding Textarea (Never disabled while loading) */}
             <textarea
               ref={textareaRef}
               rows={1}
-              placeholder={isRecording ? "Listening... bol rahe hain..." : "Message Doxie... (docs ya app help puchiye)"}
+              placeholder={
+                isRecording
+                  ? 'Listening... bol rahe hain...'
+                  : loading
+                  ? 'Doxie jawab likh rahi hai... agla sawal type kar sakte hain'
+                  : 'Message Doxie... (docs ya app help puchiye)'
+              }
               value={query}
               onChange={handleTextareaInput}
               onKeyDown={handleKeyDown}
-              disabled={loading}
-              className="w-full bg-transparent outline-none text-[16px] sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none max-h-24 sm:max-h-28 py-2 font-normal leading-relaxed"
+              className="w-full bg-transparent outline-none text-[16px] sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none max-h-32 py-1 font-normal leading-relaxed"
             />
 
-            {/* Right Action Buttons: Voice Mic + Send Arrow */}
-            <div className="flex items-center gap-1 shrink-0 pb-0.5">
-              <button
-                type="button"
-                onClick={handleToggleVoice}
-                title={isRecording ? "Stop Listening" : "Speak your query (Hindi ya English)"}
-                className={`w-9 h-9 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
-                  isRecording
-                    ? 'bg-red-500 text-white animate-pulse shadow-md shadow-red-500/30'
-                    : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-[#182030]'
-                }`}
-              >
-                {isRecording ? <MicOff size={16} /> : <Mic size={17} />}
-              </button>
+            {/* Bottom Toolbar Row: Left (+ Quick Actions) | Right (Mic + Send/Stop) */}
+            <div className="flex items-center justify-between gap-2 pt-1.5">
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setShowQuickMenu((prev) => !prev)}
+                  title="Quick Actions & Upload"
+                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+                    showQuickMenu
+                      ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400 rotate-45'
+                      : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-[#182030]'
+                  }`}
+                >
+                  <Plus size={17} strokeWidth={2.2} />
+                </button>
+              </div>
 
-              <button
-                type="button"
-                onClick={() => handleSend()}
-                disabled={(!query.trim() && !isRecording) || loading}
-                title="Send Message"
-                className={`w-9 h-9 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-                  query.trim() && !loading
-                    ? 'bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white active:scale-95 shadow-md shadow-sky-500/25 border border-sky-400/30'
-                    : 'bg-slate-200 dark:bg-[#182030] text-slate-400 dark:text-slate-600 cursor-not-allowed'
-                }`}
-              >
-                <ArrowUp size={17} strokeWidth={2.6} />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleToggleVoice}
+                  title={isRecording ? 'Stop Listening' : 'Speak your query (Hindi ya English)'}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+                    isRecording
+                      ? 'bg-red-500 text-white animate-pulse shadow-md shadow-red-500/30'
+                      : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-[#182030]'
+                  }`}
+                >
+                  {isRecording ? <MicOff size={16} /> : <Mic size={17} />}
+                </button>
+
+                {loading ? (
+                  <button
+                    type="button"
+                    onClick={handleStopGenerating}
+                    title="Stop Generating"
+                    className="w-8 h-8 rounded-full flex items-center justify-center bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-md"
+                  >
+                    <Square size={12} fill="currentColor" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleSend()}
+                    disabled={!query.trim()}
+                    title="Send Message"
+                    className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
+                      query.trim()
+                        ? 'bg-gradient-to-r from-sky-500 via-indigo-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white active:scale-95 shadow-md shadow-sky-500/25 border border-sky-400/30 cursor-pointer'
+                        : 'bg-slate-200 dark:bg-[#182030] text-slate-400 dark:text-slate-600 cursor-not-allowed'
+                    }`}
+                  >
+                    <ArrowUp size={17} strokeWidth={2.6} />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 

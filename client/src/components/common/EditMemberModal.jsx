@@ -2,13 +2,23 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, User, Camera, AlertCircle, Check, ShieldAlert } from 'lucide-react';
 import { api } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 
 export default function EditMemberModal({ isOpen, onClose, member, onMemberUpdated, familyMembers = [] }) {
+  const { user, family, updateUser } = useAuth();
   const { toast } = useToast();
   const eligibleSpouses = (familyMembers || []).filter(
     (m) => (m._id || m.id)?.toString() !== (member?._id || member?.id)?.toString()
   );
+  const headAdminId = (family?.adminId?._id || family?.adminId)?.toString();
+  const headMember = (familyMembers || []).find(
+    (m) => (m._id || m.id)?.toString() === headAdminId || m.role === 'ADMIN'
+  );
+  const isEditingHead = Boolean(
+    member && headAdminId && (member._id || member.id)?.toString() === headAdminId
+  );
+  const headFirstName = headMember?.name?.split(' ')[0] || 'Head';
   const [formData, setFormData] = useState({
     name: '',
     relationship: 'Family Member',
@@ -66,6 +76,9 @@ export default function EditMemberModal({ isOpen, onClose, member, onMemberUpdat
         allergies: member.allergies || '',
         isEmergencyContact: Boolean(member.isEmergencyContact),
         avatar: member.avatar || '',
+        fatherId: member.fatherId?._id || member.fatherId || '',
+        motherId: member.motherId?._id || member.motherId || '',
+        spouseId: member.spouseId?._id || member.spouseId || '',
         fatherOrSpouseName: member.fatherOrSpouseName || '',
         spouseName: member.spouseName || '',
       });
@@ -87,17 +100,75 @@ export default function EditMemberModal({ isOpen, onClose, member, onMemberUpdat
     'Daughter',
     'Brother',
     'Sister',
+    'Cousin Brother',
+    'Cousin Sister',
     'Cousin',
+    'Bhabhi',
+    'Jija',
+    'Nephew',
+    'Niece',
     'Grandfather',
     'Grandmother',
+    'Grandson',
+    'Granddaughter',
     'Uncle',
     'Aunt',
+    'Head of Family',
     'Self',
     'Family Member',
     'Other',
   ];
 
   const bloodGroups = ['', 'O+', 'A+', 'B+', 'AB+', 'O-', 'A-', 'B-', 'AB-'];
+
+  const getAgeYears = (dobStr) => {
+    if (!dobStr) return null;
+    const dob = new Date(dobStr);
+    if (Number.isNaN(dob.getTime())) return null;
+    const today = new Date();
+    let age = today.getFullYear() - dob.getFullYear();
+    const m = today.getMonth() - dob.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
+      age--;
+    }
+    return age;
+  };
+
+  const memberAge = getAgeYears(formData.dateOfBirth);
+  const isUnderSpouseAge = memberAge !== null && memberAge < 20;
+
+  const currentMemberId = (member?._id || member?.id)?.toString();
+  const eligibleMothers = eligibleSpouses.filter((m) => {
+    const cid = (m._id || m.id)?.toString();
+    if (!cid || cid === currentMemberId) return false;
+    if (formData.fatherId && cid === formData.fatherId.toString()) return false;
+    if (formData.spouseId && cid === formData.spouseId.toString()) return false;
+    return true;
+  });
+
+  const eligibleSpouseCandidates = eligibleSpouses.filter((m) => {
+    const cid = (m._id || m.id)?.toString();
+    if (!cid || cid === currentMemberId) return false;
+    if (formData.fatherId && cid === formData.fatherId.toString()) return false;
+    if (formData.motherId && cid === formData.motherId.toString()) return false;
+    if (currentMemberId && (m.fatherId?.toString() === currentMemberId || m.motherId?.toString() === currentMemberId)) {
+      return false;
+    }
+    const candAge = getAgeYears(m.dateOfBirth);
+    if (candAge !== null && candAge < 20 && cid !== formData.spouseId?.toString()) {
+      return false;
+    }
+    return true;
+  });
+
+  const selectedSpouseObj = eligibleSpouseCandidates.find(
+    (m) => (m._id || m.id)?.toString() === formData.spouseId?.toString()
+  );
+  const selectedSpouseExistingPartner =
+    selectedSpouseObj?.spouseId &&
+    selectedSpouseObj.spouseId.toString() !== currentMemberId
+      ? (familyMembers || []).find((m) => (m._id || m.id)?.toString() === selectedSpouseObj.spouseId.toString())
+      : null;
 
   const handleAvatarFile = async (e) => {
     const file = e.target.files?.[0];
@@ -146,6 +217,10 @@ export default function EditMemberModal({ isOpen, onClose, member, onMemberUpdat
       const res = await api.updateMember(targetId, formData);
       if (res?.success && res?.member) {
         toast.success(`${formData.name}'s profile saved successfully!`);
+        const myId = (user?._id || user?.id)?.toString();
+        if (myId && targetId?.toString() === myId && updateUser) {
+          updateUser(res.member);
+        }
         if (onMemberUpdated) {
           onMemberUpdated(res.member);
         }
@@ -278,7 +353,7 @@ export default function EditMemberModal({ isOpen, onClose, member, onMemberUpdat
 
             <div>
               <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-300 uppercase tracking-wider mb-1.5">
-                Relationship *
+                {isEditingHead ? 'Role in Family *' : `Relation with ${headFirstName} (Head) *`}
               </label>
               <select
                 value={formData.relationship}
@@ -328,56 +403,143 @@ export default function EditMemberModal({ isOpen, onClose, member, onMemberUpdat
           </div>
 
           {/* Row 2.5: Smart Family Tree Linkage */}
+          {(() => {
+            const showMotherField = eligibleMothers.length > 0 || Boolean(formData.motherId);
+            const showSpouseField =
+              (!isUnderSpouseAge && eligibleSpouseCandidates.length > 0) ||
+              Boolean(formData.spouseId || formData.spouseName);
+            const isFatherOnly = !showMotherField && !showSpouseField;
+            return (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 p-3 rounded-xl bg-slate-50 dark:bg-[#141824] border border-slate-200 dark:border-[#1E293B]">
-            <div>
+            <div className={isFatherOnly ? 'sm:col-span-2' : ''}>
               <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-300 uppercase tracking-wider mb-1">
-                Father's Name (Pita)
-              </label>
-              <input
-                type="text"
-                value={formData.fatherOrSpouseName}
-                onChange={(e) => setFormData({ ...formData, fatherOrSpouseName: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#1E293B] bg-white dark:bg-[#121622] focus:border-[#10B981] dark:focus:border-[#3ECF8E] text-xs font-semibold text-slate-900 dark:text-white focus:outline-none"
-                placeholder="e.g. Ramesh Sharma, Suresh..."
-              />
-              <span className="text-[10px] text-slate-400">Pita ki branch me jodne ke liye</span>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-300 uppercase tracking-wider mb-1 flex items-center justify-between">
-                <span>Spouse (Pati / Patni)</span>
-                <span className="text-[10px] text-pink-500 font-normal">💍 Couple Link</span>
+                Father / Parent (Pita)
               </label>
               {eligibleSpouses.length > 0 ? (
                 <div className="space-y-1.5">
                   <select
-                    value={eligibleSpouses.some((m) => m.name === formData.spouseName) ? formData.spouseName : (formData.spouseName ? '__custom__' : '')}
+                    value={formData.fatherId || ''}
                     onChange={(e) => {
                       const val = e.target.value;
-                      if (val === '__custom__') return;
-                      const matched = eligibleSpouses.find((m) => m.name === val);
+                      const matched = eligibleSpouses.find((m) => (m._id || m.id)?.toString() === val);
                       setFormData((prev) => ({
                         ...prev,
-                        spouseName: val,
-                        relativeTo: matched ? (matched._id || matched.id) : prev.relativeTo,
+                        fatherId: val || '',
+                        fatherOrSpouseName: matched ? matched.name : prev.fatherOrSpouseName,
                       }));
                     }}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#1E293B] bg-white dark:bg-[#121622] focus:border-[#10B981] dark:focus:border-[#3ECF8E] text-xs font-semibold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#1E293B] bg-white dark:bg-[#121622] focus:border-sky-500 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
                   >
-                    <option value="">-- Select from Family Members --</option>
+                    <option value="">-- Select Parent from Family --</option>
                     {eligibleSpouses.map((m) => (
-                      <option key={m._id || m.id} value={m.name}>
+                      <option key={m._id || m.id} value={m._id || m.id}>
                         {m.name} ({m.relationship || 'Member'})
                       </option>
                     ))}
-                    <option value="__custom__">Custom / Type Other Name...</option>
                   </select>
-                  {(!eligibleSpouses.some((m) => m.name === formData.spouseName) || !formData.spouseName) && (
+                  <input
+                    type="text"
+                    value={formData.fatherOrSpouseName}
+                    onChange={(e) => setFormData({ ...formData, fatherOrSpouseName: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#1E293B] bg-white dark:bg-[#121622] focus:border-sky-500 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none"
+                    placeholder="Or type father's name..."
+                  />
+                </div>
+              ) : (
+                <input
+                  type="text"
+                  value={formData.fatherOrSpouseName}
+                  onChange={(e) => setFormData({ ...formData, fatherOrSpouseName: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#1E293B] bg-white dark:bg-[#121622] focus:border-sky-500 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none"
+                  placeholder="e.g. Ramesh Sharma..."
+                />
+              )}
+              <span className="text-[10px] text-slate-400">Apni parent branch me jodne ke liye (optional)</span>
+            </div>
+
+            {showMotherField && (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-300 uppercase tracking-wider mb-1">
+                  Mother (Mata)
+                </label>
+                <select
+                  value={formData.motherId || ''}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, motherId: e.target.value || '' }))}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#1E293B] bg-white dark:bg-[#121622] focus:border-sky-500 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
+                >
+                  <option value="">-- Select Mother from Family --</option>
+                  {eligibleMothers.map((m) => (
+                    <option key={m._id || m.id} value={m._id || m.id}>
+                      {m.name} ({m.relationship || 'Member'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {showSpouseField && (
+              <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-300 uppercase tracking-wider mb-1 flex items-center justify-between">
+                <span>Spouse (Pati / Patni)</span>
+                <span className="text-[10px] text-pink-500 font-normal">💍 Couple Link</span>
+              </label>
+              {eligibleSpouseCandidates.length > 0 ? (
+                <div className="space-y-1.5">
+                  <select
+                    value={
+                      selectedSpouseObj
+                        ? (selectedSpouseObj._id || selectedSpouseObj.id)?.toString()
+                        : formData.spouseName
+                        ? '__custom__'
+                        : ''
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '__custom__') {
+                        setFormData((prev) => ({ ...prev, spouseId: '' }));
+                        return;
+                      }
+                      if (!val) {
+                        setFormData((prev) => ({ ...prev, spouseId: '', spouseName: '' }));
+                        return;
+                      }
+                      const matched = eligibleSpouseCandidates.find((m) => (m._id || m.id)?.toString() === val);
+                      setFormData((prev) => ({
+                        ...prev,
+                        spouseName: matched ? matched.name : '',
+                        spouseId: matched ? (matched._id || matched.id) : '',
+                        relativeTo: matched ? (matched._id || matched.id) : prev.relativeTo,
+                      }));
+                    }}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#1E293B] bg-white dark:bg-[#121622] focus:border-sky-500 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
+                  >
+                    <option value="">-- Select Spouse (or None) --</option>
+                    {eligibleSpouseCandidates.map((m) => {
+                      const mid = (m._id || m.id)?.toString();
+                      const existingPartner =
+                        m.spouseId && m.spouseId.toString() !== currentMemberId
+                          ? (familyMembers || []).find((p) => (p._id || p.id)?.toString() === m.spouseId.toString())
+                          : null;
+                      return (
+                        <option key={mid} value={mid}>
+                          {m.name} ({m.relationship || 'Member'})
+                          {existingPartner ? ` • Linked with ${existingPartner.name}` : ''}
+                        </option>
+                      );
+                    })}
+                    <option value="__custom__">Spouse not in vault (Type Name)...</option>
+                  </select>
+                  {selectedSpouseExistingPartner && (
+                    <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                      Note: {selectedSpouseObj?.name} is currently linked with {selectedSpouseExistingPartner.name}. Saving will update both links cleanly.
+                    </p>
+                  )}
+                  {!formData.spouseId && (
                     <input
                       type="text"
                       value={formData.spouseName}
-                      onChange={(e) => setFormData({ ...formData, spouseName: e.target.value })}
-                      placeholder="Or type spouse name..."
+                      onChange={(e) => setFormData({ ...formData, spouseId: '', spouseName: e.target.value })}
+                      placeholder="Or type external spouse name..."
                       className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#1E293B] bg-slate-50 dark:bg-[#0B0F19] text-xs font-semibold text-slate-900 dark:text-white focus:outline-none"
                     />
                   )}
@@ -386,14 +548,17 @@ export default function EditMemberModal({ isOpen, onClose, member, onMemberUpdat
                 <input
                   type="text"
                   value={formData.spouseName}
-                  onChange={(e) => setFormData({ ...formData, spouseName: e.target.value })}
+                  onChange={(e) => setFormData({ ...formData, spouseId: '', spouseName: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#1E293B] bg-white dark:bg-[#121622] focus:border-[#10B981] dark:focus:border-[#3ECF8E] text-xs font-semibold text-slate-900 dark:text-white focus:outline-none"
                   placeholder="e.g. Sunita, Pooja..."
                 />
               )}
               <span className="text-[10px] text-slate-400">💍 Tree me dono ki couple jodi banegi</span>
-            </div>
+              </div>
+            )}
           </div>
+            );
+          })()}
 
           {/* Row 3: Phone & Emergency Contact Phone */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">

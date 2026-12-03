@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -8,23 +8,33 @@ import { PushNotificationProvider } from './context/PushNotificationContext';
 
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import AppLayout from './components/layout/AppLayout';
-import LandingPage from './pages/LandingPage';
-import LoginPage from './pages/LoginPage';
-import AuthCallbackPage from './pages/AuthCallbackPage';
-import FamilySetupPage from './pages/FamilySetupPage';
-import DashboardPage from './pages/DashboardPage';
-import VaultPage from './pages/VaultPage';
-import DocumentUploadPage from './pages/DocumentUploadPage';
-import DocumentPreviewPage from './pages/DocumentPreviewPage';
-import FamilyDirectoryPage from './pages/FamilyDirectoryPage';
-import MemberProfilePage from './pages/MemberProfilePage';
-import CategoriesPage from './pages/CategoriesPage';
-import ActivityAuditPage from './pages/ActivityAuditPage';
-import PermissionsMatrixPage from './pages/PermissionsMatrixPage';
-import BreakGlassPage from './pages/BreakGlassPage';
-import SettingsPage from './pages/SettingsPage';
-import NotificationsPage from './pages/NotificationsPage';
-import PublicShareViewPage from './pages/PublicShareViewPage';
+
+// Route-level Code Splitting for fast initial load
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const AuthCallbackPage = lazy(() => import('./pages/AuthCallbackPage'));
+const FamilySetupPage = lazy(() => import('./pages/FamilySetupPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const VaultPage = lazy(() => import('./pages/VaultPage'));
+const DocumentUploadPage = lazy(() => import('./pages/DocumentUploadPage'));
+const DocumentPreviewPage = lazy(() => import('./pages/DocumentPreviewPage'));
+const FamilyDirectoryPage = lazy(() => import('./pages/FamilyDirectoryPage'));
+const MemberProfilePage = lazy(() => import('./pages/MemberProfilePage'));
+const CategoriesPage = lazy(() => import('./pages/CategoriesPage'));
+const ActivityAuditPage = lazy(() => import('./pages/ActivityAuditPage'));
+const PermissionsMatrixPage = lazy(() => import('./pages/PermissionsMatrixPage'));
+const BreakGlassPage = lazy(() => import('./pages/BreakGlassPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
+const PublicShareViewPage = lazy(() => import('./pages/PublicShareViewPage'));
+
+function PageFallback() {
+  return (
+    <div className="min-h-[60vh] flex items-center justify-center">
+      <div className="w-7 h-7 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 animate-spin" />
+    </div>
+  );
+}
 
 export default function App() {
   return (
@@ -34,7 +44,8 @@ export default function App() {
           <PWAInstallProvider>
             <PushNotificationProvider>
               <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-                <Routes>
+                <Suspense fallback={<PageFallback />}>
+                  <Routes>
                 {/* Public Landing, Auth & Safe Share */}
                 <Route path="/" element={<LandingPage />} />
                 <Route path="/auth/login" element={<LoginPage />} />
@@ -64,8 +75,9 @@ export default function App() {
 
                 {/* Catch-all */}
                 <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </BrowserRouter>
+                  </Routes>
+                </Suspense>
+              </BrowserRouter>
             </PushNotificationProvider>
           </PWAInstallProvider>
         </ToastProvider>

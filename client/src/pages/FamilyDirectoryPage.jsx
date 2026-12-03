@@ -942,6 +942,8 @@ export default function FamilyDirectoryPage() {
                                       `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(member.name)}`
                                     }
                                     alt={member.name}
+                                    loading="lazy"
+                                    decoding="async"
                                     className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl object-cover ring-2 ring-slate-100 dark:ring-[#1E293B] shadow-xs"
                                   />
                                   {isVaultAdmin ? (
@@ -1056,14 +1058,16 @@ export default function FamilyDirectoryPage() {
                               </Link>
 
                               <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingMember(member)}
-                                  className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 dark:hover:text-[#3ECF8E] hover:bg-slate-100 dark:hover:bg-[#202024] transition-colors cursor-pointer"
-                                  title="Edit Member Profile"
-                                >
-                                  <Edit3 size={14} />
-                                </button>
+                                {(isCurrentUserAdmin || isSelf) && user?.role !== 'VIEW_ONLY' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingMember(member)}
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 dark:hover:text-[#3ECF8E] hover:bg-slate-100 dark:hover:bg-[#202024] transition-colors cursor-pointer"
+                                    title={isSelf ? 'Edit Your Profile' : 'Edit Member Profile (Admin)'}
+                                  >
+                                    <Edit3 size={14} />
+                                  </button>
+                                )}
 
                                 <Link
                                   to={`/family/${member._id || member.id}`}
@@ -1433,7 +1437,7 @@ export default function FamilyDirectoryPage() {
 
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-300 uppercase tracking-wider mb-1.5">
-                    Relationship *
+                    Relation with {members.find((m) => m.role === 'ADMIN')?.name?.split(' ')[0] || 'Head'} (Head) *
                   </label>
                   <select
                     value={formData.relationship}
@@ -1446,13 +1450,20 @@ export default function FamilyDirectoryPage() {
                     <option value="Mother">Mother</option>
                     <option value="Son">Son</option>
                     <option value="Daughter">Daughter</option>
+                    <option value="Brother">Brother</option>
+                    <option value="Sister">Sister</option>
+                    <option value="Cousin Brother">Cousin Brother</option>
+                    <option value="Cousin Sister">Cousin Sister</option>
+                    <option value="Cousin">Cousin</option>
+                    <option value="Bhabhi">Bhabhi</option>
+                    <option value="Nephew">Nephew</option>
+                    <option value="Niece">Niece</option>
                     <option value="Grandfather">Grandfather</option>
                     <option value="Grandmother">Grandmother</option>
                     <option value="Chacha">Chacha (Uncle)</option>
                     <option value="Chachi">Chachi (Aunt)</option>
                     <option value="Tauji">Tauji (Elder Uncle)</option>
                     <option value="Taiji">Taiji (Elder Aunt)</option>
-                    <option value="Cousin">Cousin</option>
                     <option value="Other">Other</option>
                   </select>
                 </div>

@@ -574,8 +574,12 @@ router.get('/', async (req, res) => {
           ];
         }
 
-        docs = await Document.find(query).sort({ createdAt: -1 }).lean();
-        members = await User.find({ familyId: targetFamilyId }).lean();
+        const [docsRes, membersRes] = await Promise.all([
+          Document.find(query).sort({ createdAt: -1 }).lean(),
+          User.find({ familyId: targetFamilyId }).lean(),
+        ]);
+        docs = docsRes;
+        members = membersRes;
       } catch (dbErr) {
         useMongo = false;
         docs = [];
@@ -584,28 +588,29 @@ router.get('/', async (req, res) => {
     }
 
     if (!useMongo) {
-      // Memory Store: strictly isolated by familyId
-      docs = memoryStore.documents.filter(d => d.familyId?.toString() === targetFamilyId.toString());
-      members = memoryStore.users.filter(u => u.familyId?.toString() === targetFamilyId.toString());
+      // Memory Store: single-pass filter isolated by familyId
+      const targetFamStr = targetFamilyId.toString();
+      const catLower = category && category !== 'All' ? category.toLowerCase() : null;
+      const memberFilter = memberId && memberId !== 'All' ? memberId : null;
+      const statusFilter = status && status !== 'All' ? status : null;
+      const searchLower = search ? search.toLowerCase() : null;
 
-      if (category && category !== 'All') {
-        docs = docs.filter(d => d.category?.toLowerCase() === category.toLowerCase());
-      }
-      if (memberId && memberId !== 'All') {
-        docs = docs.filter(d => d.assignedMemberId?.toString() === memberId);
-      }
-      if (status && status !== 'All') {
-        docs = docs.filter(d => d.status === status);
-      }
-      if (search) {
-        const q = search.toLowerCase();
-        docs = docs.filter(d =>
-          d.title?.toLowerCase().includes(q) ||
-          d.category?.toLowerCase().includes(q) ||
-          (d.documentNumber && d.documentNumber.toLowerCase().includes(q)) ||
-          (d.tags && d.tags.some(t => t.toLowerCase().includes(q)))
-        );
-      }
+      docs = memoryStore.documents.filter(d => {
+        if (d.familyId?.toString() !== targetFamStr) return false;
+        if (catLower && d.category?.toLowerCase() !== catLower) return false;
+        if (memberFilter && d.assignedMemberId?.toString() !== memberFilter) return false;
+        if (statusFilter && d.status !== statusFilter) return false;
+        if (searchLower) {
+          const matchesSearch =
+            d.title?.toLowerCase().includes(searchLower) ||
+            d.category?.toLowerCase().includes(searchLower) ||
+            (d.documentNumber && d.documentNumber.toLowerCase().includes(searchLower)) ||
+            (d.tags && d.tags.some(t => t.toLowerCase().includes(searchLower)));
+          if (!matchesSearch) return false;
+        }
+        return true;
+      });
+      members = memoryStore.users.filter(u => u.familyId?.toString() === targetFamStr);
     }
 
     // Filter by whoCanView permissions
@@ -626,11 +631,14 @@ router.get('/', async (req, res) => {
     });
 
     const origin = req.headers.origin || `${req.protocol}://${req.get('host')}`;
+    const now = new Date();
 
-    // Populate assigned member info
-    const populated = visibleDocs.map(d => {
-      const member = members.find(m => m._id.toString() === d.assignedMemberId?.toString());
-      const enrichedMember = member ? {
+    // Pre-build O(1) enriched member lookup map: O(M) instead of O(D * M)
+    const memberMap = new Map();
+    for (const member of members) {
+      const mid = member._id?.toString();
+      if (!mid) continue;
+      memberMap.set(mid, {
         ...member,
         id: member._id,
         relation: member.relationship || 'Member',
@@ -639,11 +647,17 @@ router.get('/', async (req, res) => {
         dateOfBirth: member.dateOfBirth || '',
         avatarUrl: member.avatar,
         avatar: member.avatar,
-      } : null;
+      });
+    }
+
+    // Populate assigned member info in O(D)
+    const populated = visibleDocs.map(d => {
+      const assignedId = d.assignedMemberId?.toString();
+      const enrichedMember = (assignedId && memberMap.get(assignedId)) || null;
 
       let enrichedShareLink = null;
       if (d.shareLink && d.shareLink.token) {
-        const isExpired = d.shareLink.expiresAt ? new Date(d.shareLink.expiresAt) < new Date() : false;
+        const isExpired = d.shareLink.expiresAt ? new Date(d.shareLink.expiresAt) < now : false;
         enrichedShareLink = {
           ...d.shareLink,
           shareUrl: `${origin}/share/${d.shareLink.token}`,

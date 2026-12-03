@@ -52,6 +52,7 @@ export default function MemberProfilePage() {
   const { toast } = useToast();
 
   const [member, setMember] = useState(null);
+  const [allMembers, setAllMembers] = useState([]);
   const [assignedDocs, setAssignedDocs] = useState([]);
   const [recentActivity, setRecentActivity] = useState([]);
   const [activeCategory, setActiveCategory] = useState('All');
@@ -70,11 +71,17 @@ export default function MemberProfilePage() {
   const loadMemberProfile = async () => {
     try {
       setLoading(true);
-      const res = await api.getMember(memberId);
+      const [res, membersRes] = await Promise.all([
+        api.getMember(memberId),
+        api.getMembers().catch(() => ({ members: [] })),
+      ]);
       if (res.member) {
         setMember(res.member);
         setAssignedDocs(res.assignedDocuments || []);
         setRecentActivity(res.recentActivity || []);
+      }
+      if (membersRes?.members) {
+        setAllMembers(membersRes.members);
       }
     } catch (err) {
       console.error('Failed to load member profile:', err);
@@ -714,14 +721,16 @@ export default function MemberProfilePage() {
 
           {/* Right Action Dock */}
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0 pt-2 lg:pt-0">
-            <button
-              type="button"
-              onClick={() => setIsEditModalOpen(true)}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1E293B] bg-white dark:bg-[#0B0F19] hover:bg-slate-50 dark:hover:bg-[#202024] text-slate-700 dark:text-neutral-200 font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
-            >
-              <Edit3 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-              <span>Edit</span>
-            </button>
+            {(isCurrentUserAdmin || isSelf) && user?.role !== 'VIEW_ONLY' && (
+              <button
+                type="button"
+                onClick={() => setIsEditModalOpen(true)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1E293B] bg-white dark:bg-[#0B0F19] hover:bg-slate-50 dark:hover:bg-[#202024] text-slate-700 dark:text-neutral-200 font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
+              >
+                <Edit3 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                <span>Edit</span>
+              </button>
+            )}
 
             {canDelete && (
               <button
@@ -1286,6 +1295,7 @@ export default function MemberProfilePage() {
       <EditMemberModal
         isOpen={isEditModalOpen}
         member={member}
+        familyMembers={allMembers}
         onClose={() => setIsEditModalOpen(false)}
         onMemberUpdated={(updated) => {
           setMember(updated);

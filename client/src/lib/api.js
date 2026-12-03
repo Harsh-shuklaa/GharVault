@@ -35,7 +35,55 @@ const getHeaders = (isFormData = false) => {
   return headers;
 };
 
+// Lightweight in-flight deduplication + short-TTL GET cache (auto-invalidated on mutations)
+const GET_CACHE_TTL_MS = 8000;
+const getCache = new Map();
+const inflightRequests = new Map();
+
+const getCacheKey = (url, headers = {}) =>
+  `${headers['Authorization'] || ''}|${headers['x-family-id'] || ''}|${url}`;
+
 const request = async (url, options = {}) => {
+  const method = (options.method || 'GET').toUpperCase();
+  const isCacheableGet = method === 'GET' && !options.skipCache;
+
+  if (isCacheableGet) {
+    const key = getCacheKey(url, options.headers);
+    const cached = getCache.get(key);
+    if (cached && Date.now() - cached.ts < GET_CACHE_TTL_MS) {
+      return cached.data;
+    }
+    if (inflightRequests.has(key)) {
+      return inflightRequests.get(key);
+    }
+
+    const promise = (async () => {
+      try {
+        const res = await fetch(url, options);
+        let data = {};
+        try {
+          data = await res.json();
+        } catch (e) {}
+
+        if (!res.ok) {
+          const errorMsg = data.error || data.message || `Request failed with status ${res.status}`;
+          const err = new Error(errorMsg);
+          err.status = res.status;
+          err.data = data;
+          throw err;
+        }
+
+        getCache.set(key, { data, ts: Date.now() });
+        return data;
+      } finally {
+        inflightRequests.delete(key);
+      }
+    })();
+
+    inflightRequests.set(key, promise);
+    return promise;
+  }
+
   const res = await fetch(url, options);
   let data = {};
   try {
@@ -52,10 +100,18 @@ const request = async (url, options = {}) => {
     throw err;
   }
 
+  // Any successful mutation invalidates cached GET responses so UI stays fresh
+  if (method !== 'GET') {
+    getCache.clear();
+  }
+
   return data;
 };
 
 export const api = {
+  invalidateCache() {
+    getCache.clear();
+  },
   // Auth
   async syncAuth(userData = {}) {
     return request(`${API_BASE}/auth/sync`, {
@@ -527,6 +583,12 @@ export const api = {
 
   async getPushStatus() {
     return request(`${API_BASE}/push/status`, {
+      headers: getHeaders(),
+    });
+  },
+
+  async getGatexStats() {
+    return request(`${API_BASE}/gatex/stats`, {
       headers: getHeaders(),
     });
   },

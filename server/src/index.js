@@ -28,6 +28,7 @@ import exportRoutes from './routes/export.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
 import userRoutes from './routes/user.routes.js';
 import pushRoutes from './routes/push.routes.js';
+import { gatexMiddleware, gatexRouter } from './gatex/index.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -40,8 +41,10 @@ app.use(cors({
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use(authenticate);
+app.use(gatexMiddleware());
 
 // API Routes
+app.use('/api/gatex', gatexRouter);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/family', familyRoutes);
@@ -59,6 +62,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ONLINE',
     service: 'GharVault REST API',
+    gateway: 'GateX Zero-Trust v1.0',
     version: '2.5.0',
     timestamp: new Date().toISOString(),
     features: {

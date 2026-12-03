@@ -1,5 +1,6 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, memo } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import {
   Users,
   Shield,
@@ -36,49 +37,45 @@ function matchName(nameA, nameB) {
   return false;
 }
 
-// Deep Spouse Link Detection
+// Deep Spouse Link Detection (spouseId is primary source of truth)
 function areSpouses(personA, personB) {
   if (!personA || !personB) return false;
   const idA = (personA._id || personA.id)?.toString();
   const idB = (personB._id || personB.id)?.toString();
   if (idA && idB && idA === idB) return false;
 
+  const spouseIdA = personA.spouseId?.toString();
+  const spouseIdB = personB.spouseId?.toString();
+
+  // 0. Direct ID spouse link (authoritative)
+  if ((spouseIdA && spouseIdA === idB) || (spouseIdB && spouseIdB === idA)) return true;
+
+  // If either person already has an explicit spouseId pointing to someone else, never guess another spouse
+  if ((spouseIdA && spouseIdA !== idB) || (spouseIdB && spouseIdB !== idA)) return false;
+
   const relA = (personA.relationship || '').trim();
   const relB = (personB.relationship || '').trim();
   const nameA = (personA.name || '').trim();
   const nameB = (personB.name || '').trim();
-  const spouseA = (personA.spouseName || personA.fatherOrSpouseName || '').trim();
-  const spouseB = (personB.spouseName || personB.fatherOrSpouseName || '').trim();
+  const spouseA = (personA.spouseName || '').trim();
+  const spouseB = (personB.spouseName || '').trim();
 
-  // 1. Direct spouseName matching (Full, first name, or contains)
-  if (spouseA && (matchName(spouseA, nameB) || nameB.toLowerCase().includes(spouseA.toLowerCase()) || spouseA.toLowerCase().includes(nameB.toLowerCase()))) return true;
-  if (spouseB && (matchName(spouseB, nameA) || nameA.toLowerCase().includes(spouseB.toLowerCase()) || spouseB.toLowerCase().includes(nameA.toLowerCase()))) return true;
+  // 1. Explicit spouseName matching (legacy fallback when spouseId is not set)
+  if (spouseA && matchName(spouseA, nameB)) return true;
+  if (spouseB && matchName(spouseB, nameA)) return true;
 
-  // 2. RelativeTo pointer between spouses
-  if (personA.relativeTo?.toString() === idB) return true;
-  if (personB.relativeTo?.toString() === idA) return true;
-
-  // 3. Spouse written as relationship e.g. "Chacha", "Uncle", "Tauji", "Husband"
-  if (spouseA && (matchName(spouseA, relB) || relB.toLowerCase().includes(spouseA.toLowerCase()) || spouseA.toLowerCase().includes(relB.toLowerCase()))) return true;
-  if (spouseB && (matchName(spouseB, relA) || relA.toLowerCase().includes(spouseB.toLowerCase()) || spouseB.toLowerCase().includes(relA.toLowerCase()))) return true;
-
-  // 4. Natural Kinship Pairings (Uncle + Aunt, Chacha + Chachi, Tauji + Taiji, Father + Mother)
-  const isUncleA = ['Chacha', 'Tauji', 'Uncle'].includes(relA);
-  const isAuntA = ['Chachi', 'Taiji', 'Aunt', 'Spouse', 'Wife'].includes(relA);
-  const isUncleB = ['Chacha', 'Tauji', 'Uncle'].includes(relB);
-  const isAuntB = ['Chachi', 'Taiji', 'Aunt', 'Spouse', 'Wife'].includes(relB);
-
-  if (isUncleA && isAuntB) return true;
-  if (isAuntA && isUncleB) return true;
-
+  // 2. Legacy Father + Mother pairing when neither has an explicit spouseId
   if ((relA === 'Father' && relB === 'Mother') || (relA === 'Mother' && relB === 'Father')) return true;
 
   return false;
 }
 
 export default function FamilyTreeGraph({ members = [], family = {}, onMemberClick, onAddMember }) {
+  const { user } = useAuth();
   const [selectedMember, setSelectedMember] = useState(null);
   const [viewMode, setViewMode] = useState('tree'); // 'tree' | 'medical'
+
+  const viewerId = (user?._id || user?.id)?.toString();
 
   // 1. High Performance: O(1) Hash Map for Relational Lookups
   const membersById = useMemo(() => {
@@ -90,18 +87,54 @@ export default function FamilyTreeGraph({ members = [], family = {}, onMemberCli
     return map;
   }, [members]);
 
-  // 2. AI Rishta Engine: Calculate Natural Indian Kinship relative to Admin / Self
+  // 2. Doxie Rishta Engine: Calculate Natural Indian Kinship relative to LOGGED-IN USER (with Head fallback)
   const kinshipMap = useMemo(() => {
     const map = new Map();
     const selfAdmin = members.find((m) => m.role === 'ADMIN' || m.relationship === 'Self') || members[0];
+    const viewerMember = (viewerId && membersById.get(viewerId)) || selfAdmin;
+    const isViewerAdmin = !viewerId || viewerId === (selfAdmin?._id || selfAdmin?.id)?.toString();
     const father = members.find((m) => m.relationship === 'Father');
-    const mother = members.find((m) => m.relationship === 'Mother' || matchName(m.spouseName || m.fatherOrSpouseName, father?.name));
+    const mother = members.find(
+      (m) => m.relationship === 'Mother' || (father && areSpouses(m, father))
+    );
 
     members.forEach((m) => {
       const id = (m._id || m.id)?.toString();
       if (!id) return;
 
       const rel = (m.relationship || '').trim();
+
+      // Logged-in User is ALWAYS "Self (You)"!
+      if (viewerId && id === viewerId) {
+        map.set(id, { title: 'Self (You)', category: 'Self', icon: '🧑' });
+        return;
+      }
+
+      // Direct ID links relative to Logged-in Viewer
+      if (viewerMember) {
+        if (viewerMember.fatherId?.toString() === id) {
+          map.set(id, { title: 'Papa / Pita ji', category: 'Parent', icon: '👨' });
+          return;
+        }
+        if (viewerMember.motherId?.toString() === id) {
+          map.set(id, { title: 'Mummy / Mata ji', category: 'Parent', icon: '👩' });
+          return;
+        }
+        if (viewerMember.spouseId?.toString() === id || areSpouses(viewerMember, m)) {
+          map.set(id, { title: 'Spouse / Partner', category: 'Spouse', icon: '💍' });
+          return;
+        }
+        if (m.fatherId?.toString() === viewerId || m.motherId?.toString() === viewerId) {
+          map.set(id, { title: 'Child (Beta / Beti)', category: 'Child', icon: '👶' });
+          return;
+        }
+      }
+
+      // If non-admin is viewing, show Admin/Head cleanly as Head of Family (unless already matched above)
+      if (!isViewerAdmin && (m._id === selfAdmin?._id || m.role === 'ADMIN')) {
+        map.set(id, { title: rel && rel !== 'Self' && rel !== 'Head of Family' ? rel : 'Head of Family', category: 'Elder', icon: '👑' });
+        return;
+      }
 
       // Direct Grandparents
       if (['Dada', 'Grandfather'].includes(rel)) {
@@ -123,8 +156,8 @@ export default function FamilyTreeGraph({ members = [], family = {}, onMemberCli
         return;
       }
 
-      // Self
-      if (m._id === selfAdmin?._id) {
+      // Fallback Self when no viewerId
+      if (!viewerId && m._id === selfAdmin?._id) {
         map.set(id, { title: 'Self (You)', category: 'Self', icon: '🧑' });
         return;
       }
@@ -153,26 +186,31 @@ export default function FamilyTreeGraph({ members = [], family = {}, onMemberCli
 
       // Children & Cousins
       const mFatherName = m.fatherOrSpouseName || '';
-      const mParentId = m.relativeTo?.toString();
+      const mParentId = (m.fatherId || m.relativeTo)?.toString();
 
       // Check if child belongs to an Uncle (Cousin)
-      const uncleParent = members.find((u) => ['Chacha', 'Tauji', 'Uncle'].includes(u.relationship) && (u._id?.toString() === mParentId || matchName(u.name, mFatherName)));
-      if (uncleParent) {
-        const isTaujiKid = uncleParent.relationship === 'Tauji';
-        const isMale = rel === 'Son' || rel === 'Brother' || rel === 'Kid';
+      const uncleParent = members.find(
+        (u) =>
+          ['Chacha', 'Tauji', 'Uncle'].includes(u.relationship) &&
+          ((u._id || u.id)?.toString() === mParentId || matchName(u.name, mFatherName))
+      );
+      if (uncleParent || ['Cousin Brother', 'Cousin Sister'].includes(rel)) {
+        const isTaujiKid = uncleParent?.relationship === 'Tauji';
+        const isFemale = ['Daughter', 'Sister', 'Cousin Sister'].includes(rel);
+        const isMale = !isFemale && ['Son', 'Brother', 'Cousin Brother', 'Kid', 'Cousin'].includes(rel);
         if (isTaujiKid) {
           map.set(id, {
-            title: isMale ? 'Tauka Bhai (Cousin)' : 'Tauki Behan (Cousin)',
+            title: isMale ? 'Tauka Bhai (Cousin)' : isFemale ? 'Tauki Behan (Cousin)' : 'Cousin',
             category: 'Cousin',
             icon: isMale ? '👦' : '👧',
-            parentName: uncleParent.name,
+            parentName: uncleParent?.name,
           });
         } else {
           map.set(id, {
-            title: isMale ? 'Chachera Bhai (Cousin)' : 'Chacheri Behan (Cousin)',
+            title: isMale ? 'Chachera Bhai (Cousin)' : isFemale ? 'Chacheri Behan (Cousin)' : 'Cousin',
             category: 'Cousin',
             icon: isMale ? '👦' : '👧',
-            parentName: uncleParent.name,
+            parentName: uncleParent?.name,
           });
         }
         return;
@@ -193,7 +231,7 @@ export default function FamilyTreeGraph({ members = [], family = {}, onMemberCli
     });
 
     return map;
-  }, [members]);
+  }, [members, viewerId]);
 
   // 3. Family Units & Branching Structure
   const {
@@ -671,7 +709,7 @@ export default function FamilyTreeGraph({ members = [], family = {}, onMemberCli
 }
 
 // ================= FAMILY UNIT CARD (Couple + Their Respective Children) =================
-function FamilyUnitCard({
+const FamilyUnitCard = memo(function FamilyUnitCard({
   title,
   husband,
   wife,
@@ -692,46 +730,42 @@ function FamilyUnitCard({
         {title}
       </div>
 
-      {/* Couple Bridge (Husband + Spouse Bridge + Wife) */}
-      <div className="flex items-center gap-4 sm:gap-6 relative">
-        {husband ? (
+      {/* Couple Bridge (Show Spouse link only when both partners exist; otherwise show only added parent) */}
+      <div className="flex items-center justify-center gap-4 sm:gap-6 relative">
+        {husband && (
           <MemberNode
             member={husband}
             kinship={kinshipMap.get(husband._id?.toString() || husband.id?.toString())}
             viewMode={viewMode}
             onClick={() => onNodeClick(husband)}
           />
-        ) : (
-          <GhostMemberNode
-            title={title.includes('Papa') ? '+ Add Papa' : title.includes('Tauji') ? '+ Add Tauji' : '+ Add Chacha'}
-            roleLabel={title.includes('Tauji') ? 'Tauji' : 'Chacha'}
-            icon="👨"
-            onClick={onAddHusband}
-          />
         )}
 
-        {/* Spouse Link Bridge */}
-        <div className="flex flex-col items-center justify-center px-1">
-          <div className="w-8 sm:w-12 h-0.5 bg-gradient-to-r from-sky-400 via-pink-400 to-sky-400 animate-pulse" />
-          <span className="text-[10px] font-bold text-pink-500 dark:text-pink-400 mt-1 flex items-center gap-0.5 whitespace-nowrap bg-pink-500/10 px-1.5 py-0.5 rounded-full border border-pink-500/20">
-            💍 Spouse
-          </span>
-          <div className="w-8 sm:w-12 h-0.5 bg-gradient-to-r from-sky-400 via-pink-400 to-sky-400 animate-pulse mt-1" />
-        </div>
+        {husband && wife && (
+          <div className="flex flex-col items-center justify-center px-1">
+            <div className="w-8 sm:w-12 h-0.5 bg-gradient-to-r from-sky-400 via-pink-400 to-sky-400 animate-pulse" />
+            <span className="text-[10px] font-bold text-pink-500 dark:text-pink-400 mt-1 flex items-center gap-0.5 whitespace-nowrap bg-pink-500/10 px-1.5 py-0.5 rounded-full border border-pink-500/20">
+              💍 Spouse
+            </span>
+            <div className="w-8 sm:w-12 h-0.5 bg-gradient-to-r from-sky-400 via-pink-400 to-sky-400 animate-pulse mt-1" />
+          </div>
+        )}
 
-        {wife ? (
+        {wife && (
           <MemberNode
             member={wife}
             kinship={kinshipMap.get(wife._id?.toString() || wife.id?.toString())}
             viewMode={viewMode}
             onClick={() => onNodeClick(wife)}
           />
-        ) : (
+        )}
+
+        {!husband && !wife && (
           <GhostMemberNode
-            title={title.includes('Papa') ? '+ Add Mummy' : title.includes('Tauji') ? '+ Add Taiji' : '+ Add Chachi'}
-            roleLabel={title.includes('Tauji') ? 'Taiji' : 'Chachi'}
-            icon="👩"
-            onClick={onAddWife}
+            title={title.includes('Papa') ? '+ Add Papa' : title.includes('Tauji') ? '+ Add Tauji' : '+ Add Chacha'}
+            roleLabel={title.includes('Tauji') ? 'Tauji' : 'Chacha'}
+            icon="👨"
+            onClick={onAddHusband}
           />
         )}
       </div>
@@ -773,10 +807,10 @@ function FamilyUnitCard({
 
     </div>
   );
-}
+});
 
 // Rounded Profile Node Component (Adaptive for Tree & Medical Radar Views)
-function MemberNode({ member, kinship, viewMode = 'tree', onClick, isChild = false }) {
+const MemberNode = memo(function MemberNode({ member, kinship, viewMode = 'tree', onClick, isChild = false }) {
   const [imgFailed, setImgFailed] = useState(false);
 
   const displayName = kinship?.title || member.relationship || 'Member';
@@ -802,6 +836,8 @@ function MemberNode({ member, kinship, viewMode = 'tree', onClick, isChild = fal
             <img
               src={member.avatar}
               alt={member.name}
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               onError={() => setImgFailed(true)}
               className="w-full h-full rounded-full object-cover"
@@ -859,7 +895,7 @@ function MemberNode({ member, kinship, viewMode = 'tree', onClick, isChild = fal
       </div>
     </div>
   );
-}
+});
 
 // 1-Tap Ghost Placeholder Node for Empty Family Slots
 function GhostMemberNode({ title, roleLabel, icon = '➕', onClick }) {

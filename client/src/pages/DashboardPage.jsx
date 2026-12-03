@@ -78,7 +78,20 @@ export default function DashboardPage() {
   const [isPushModalOpen, setIsPushModalOpen] = useState(false);
 
   // Level 2 Interactive Filters & State
+  // Non-admin members default to their own Personal Space so it feels like THEIR dashboard
+  const myUserId = (user?._id || user?.id)?.toString();
+  const isAdminUser = user?.role === 'ADMIN' || (familyData?.adminId && familyData.adminId.toString() === myUserId);
   const [selectedMemberId, setSelectedMemberId] = useState('ALL');
+  const [hasInitializedSpace, setHasInitializedSpace] = useState(false);
+
+  useEffect(() => {
+    if (!loading && !hasInitializedSpace && myUserId) {
+      if (user?.role && user.role !== 'ADMIN' && familyData?.adminId?.toString() !== myUserId) {
+        setSelectedMemberId(myUserId);
+      }
+      setHasInitializedSpace(true);
+    }
+  }, [loading, hasInitializedSpace, myUserId, user?.role, familyData?.adminId]);
   const [searchQuery, setSearchQuery] = useState('');
   const [revealedIds, setRevealedIds] = useState(new Set());
   const [selectedLocation, setSelectedLocation] = useState('ALL');
@@ -495,32 +508,75 @@ export default function DashboardPage() {
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2.5 h-2.5 rounded-full bg-sky-500 animate-pulse shrink-0" />
                 <h1 className="text-base sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white truncate">
-                  {family?.name || `${user?.name?.split(' ')[0] || 'Family'}'s Vault`}
+                  Namaste, {user?.name?.split(' ')[0] || 'Family'}!
                 </h1>
                 <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-400 border border-sky-200 dark:border-sky-500/20">
                   <ShieldCheck size={11} />
-                  <span>100% Secure</span>
+                  <span>{family?.name || 'Family Vault'}</span>
                 </span>
               </div>
 
-              {/* Mobile Discrete Emergency Pill */}
-              <button
-                type="button"
-                onClick={() => setIsEmergencyModalOpen(true)}
-                className="sm:hidden px-2.5 py-1 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/30 text-xs font-bold flex items-center gap-1 transition-all cursor-pointer shrink-0 active:scale-95"
-                title="Hospital Ready Emergency Health Card"
-              >
-                <HeartPulse size={13} className="text-red-500" />
-                <span className="text-[11px] font-mono">SOS</span>
-              </button>
+              {/* Mobile Quick Space Toggle + SOS */}
+              <div className="sm:hidden flex items-center gap-1.5 shrink-0">
+                {myUserId && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMemberId(selectedMemberId === myUserId ? 'ALL' : myUserId)}
+                    className={`px-2 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                      selectedMemberId === myUserId
+                        ? 'bg-sky-500 text-white border-sky-500'
+                        : 'bg-slate-100 dark:bg-[#0B0F19] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-[#1E293B]'
+                    }`}
+                  >
+                    {selectedMemberId === myUserId ? '👤 My Space' : '🏠 All'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsEmergencyModalOpen(true)}
+                  className="px-2.5 py-1 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/30 text-xs font-bold flex items-center gap-1 transition-all cursor-pointer shrink-0 active:scale-95"
+                  title="Hospital Ready Emergency Health Card"
+                >
+                  <HeartPulse size={13} className="text-red-500" />
+                  <span className="text-[11px] font-mono">SOS</span>
+                </button>
+              </div>
             </div>
             <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-              All your family's vital documents, organized and instantly accessible.
+              {selectedMemberId === myUserId
+                ? `Showing your personal documents & IDs in ${family?.name || 'Family Vault'}.`
+                : `Viewing ${family?.name || 'your family vault'} — organized and encrypted.`}
             </p>
           </div>
 
-          {/* Quick Header Action (Desktop Emergency Card Access) */}
+          {/* Quick Header Action (Desktop Space Switch + Emergency Card Access) */}
           <div className="hidden sm:flex items-center gap-2 shrink-0">
+            {myUserId && (
+              <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1E293B]">
+                <button
+                  type="button"
+                  onClick={() => setSelectedMemberId(myUserId)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    selectedMemberId === myUserId
+                      ? 'bg-sky-500 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  👤 My Space
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedMemberId('ALL')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    selectedMemberId === 'ALL'
+                      ? 'bg-sky-500 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  🏠 All Family
+                </button>
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setIsEmergencyModalOpen(true)}

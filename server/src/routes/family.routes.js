@@ -193,11 +193,15 @@ router.get('/emergency-card', async (req, res) => {
       try {
         family = await Family.findById(targetFamilyId);
         if (family) {
-          members = await User.find({ familyId: family._id });
-          medicalDocs = await Document.find({
-            familyId: family._id,
-            category: { $in: ['Medical & Health', 'Health', 'Medical'] },
-          });
+          const [membersRes, medicalDocsRes] = await Promise.all([
+            User.find({ familyId: family._id }).lean(),
+            Document.find({
+              familyId: family._id,
+              category: { $in: ['Medical & Health', 'Health', 'Medical'] },
+            }).lean(),
+          ]);
+          members = membersRes;
+          medicalDocs = medicalDocsRes;
         }
       } catch (dbErr) {
         useMongo = false;
@@ -220,9 +224,17 @@ router.get('/emergency-card', async (req, res) => {
       return res.json({ familyName: 'Family Vault', members: [], medicalDocs: [] });
     }
 
+    // O(D) single-pass lookup map instead of O(M * D) .find() inside .map()
+    const medicalDocByMember = new Map();
+    for (const d of medicalDocs) {
+      const mid = d.assignedMemberId?.toString();
+      if (mid && !medicalDocByMember.has(mid)) {
+        medicalDocByMember.set(mid, d);
+      }
+    }
+
     const emergencyRoster = members.map(m => {
-      // Find assigned medical doc for this member to auto-fill any missing emergency credentials
-      const memberMedicalDoc = medicalDocs.find(d => d.assignedMemberId?.toString() === m._id.toString());
+      const memberMedicalDoc = medicalDocByMember.get(m._id?.toString());
       const docEmergency = memberMedicalDoc?.ocrExtractedData?.emergencyDetails || {};
 
       const bloodGroup = (m.bloodGroup && m.bloodGroup !== 'Not specified')
@@ -569,27 +581,54 @@ router.get('/members', async (req, res) => {
     }
 
     let members = [];
-    let docs = [];
+    const docCountByMember = new Map();
     let useMongo = isConnected && mongoose.connection.readyState === 1;
 
     if (useMongo) {
       try {
-        members = await User.find({ familyId: targetFamilyId }).lean();
-        docs = await Document.find({ familyId: targetFamilyId }).lean();
+        const familyMatchId = mongoose.Types.ObjectId.isValid(targetFamilyId)
+          ? new mongoose.Types.ObjectId(targetFamilyId)
+          : targetFamilyId;
+
+        const [membersRes, docCounts] = await Promise.all([
+          User.find({ familyId: targetFamilyId }).lean(),
+          Document.aggregate([
+            {
+              $match: {
+                familyId: familyMatchId,
+                assignedMemberId: { $ne: null },
+              },
+            },
+            { $group: { _id: '$assignedMemberId', count: { $sum: 1 } } },
+          ]),
+        ]);
+
+        members = membersRes;
+        for (const row of docCounts) {
+          if (row._id) {
+            docCountByMember.set(row._id.toString(), row.count);
+          }
+        }
       } catch (dbErr) {
         useMongo = false;
         members = [];
-        docs = [];
+        docCountByMember.clear();
       }
     }
 
     if (!useMongo) {
-      members = memoryStore.users.filter(u => u.familyId?.toString() === targetFamilyId.toString());
-      docs = memoryStore.documents.filter(d => d.familyId?.toString() === targetFamilyId.toString());
+      const targetFamStr = targetFamilyId.toString();
+      members = memoryStore.users.filter(u => u.familyId?.toString() === targetFamStr);
+      for (const d of memoryStore.documents) {
+        if (d.familyId?.toString() === targetFamStr && d.assignedMemberId) {
+          const mid = d.assignedMemberId.toString();
+          docCountByMember.set(mid, (docCountByMember.get(mid) || 0) + 1);
+        }
+      }
     }
 
     const membersWithDocs = members.map(m => {
-      const assigned = docs.filter(d => d.assignedMemberId?.toString() === m._id?.toString());
+      const memberIdStr = m._id?.toString();
       return {
         ...m,
         id: m._id,
@@ -599,7 +638,7 @@ router.get('/members', async (req, res) => {
         dateOfBirth: m.dateOfBirth || '',
         avatarUrl: m.avatar,
         avatar: m.avatar,
-        assignedDocumentsCount: assigned.length,
+        assignedDocumentsCount: (memberIdStr && docCountByMember.get(memberIdStr)) || 0,
       };
     });
 
@@ -626,6 +665,9 @@ router.post('/members', async (req, res) => {
       isEmergencyContact = false,
       role = 'MEMBER',
       relativeTo = null,
+      fatherId = null,
+      motherId = null,
+      spouseId = null,
       fatherOrSpouseName = '',
       spouseName = '',
     } = req.body;
@@ -721,6 +763,9 @@ router.post('/members', async (req, res) => {
           avatar,
           relationship,
           relativeTo: relativeTo || undefined,
+          fatherId: fatherId && mongoose.Types.ObjectId.isValid(fatherId) ? fatherId : null,
+          motherId: motherId && mongoose.Types.ObjectId.isValid(motherId) ? motherId : null,
+          spouseId: spouseId && mongoose.Types.ObjectId.isValid(spouseId) ? spouseId : null,
           fatherOrSpouseName: fatherOrSpouseName || '',
           spouseName: spouseName || '',
           phone,
@@ -754,6 +799,9 @@ router.post('/members', async (req, res) => {
         avatar,
         relationship,
         relativeTo: relativeTo || null,
+        fatherId: fatherId || null,
+        motherId: motherId || null,
+        spouseId: spouseId || null,
         fatherOrSpouseName: fatherOrSpouseName || '',
         spouseName: spouseName || '',
         phone,
@@ -880,6 +928,9 @@ router.put('/members/:id', async (req, res) => {
       avatar,
       role,
       relativeTo,
+      fatherId,
+      motherId,
+      spouseId,
       fatherOrSpouseName,
       spouseName,
     } = req.body;
@@ -898,6 +949,39 @@ router.put('/members/:id', async (req, res) => {
     if (!existingMember) return res.status(404).json({ error: 'Family member not found' });
     if (targetFamilyId && existingMember.familyId && existingMember.familyId.toString() !== targetFamilyId.toString()) {
       return res.status(403).json({ error: 'Access forbidden. Member belongs to another family vault.' });
+    }
+
+    // Role & Ownership Permission Guard:
+    // - ADMIN / HEAD (or Family Vault adminId) can edit any member in their family.
+    // - Regular MEMBER / EDITOR / GUARDIAN can edit ONLY their own profile (isSelf).
+    // - VIEW_ONLY users cannot edit profiles.
+    const currentUserId = (req.userId || req.user?._id)?.toString();
+    const isSelf = Boolean(currentUserId && currentUserId === req.params.id.toString());
+    let familyForPerm = null;
+    if (targetFamilyId) {
+      if (isConnected && mongoose.Types.ObjectId.isValid(targetFamilyId)) {
+        familyForPerm = await Family.findById(targetFamilyId).catch(() => null);
+      }
+      if (!familyForPerm) {
+        familyForPerm = memoryStore.families.find((f) => f._id?.toString() === targetFamilyId.toString());
+      }
+    }
+    const vaultAdminId = familyForPerm?.adminId?.toString();
+    const isAdmin =
+      (vaultAdminId && currentUserId && currentUserId === vaultAdminId) ||
+      req.user?.role === 'ADMIN' ||
+      req.user?.role === 'HEAD';
+
+    if (req.user?.role === 'VIEW_ONLY') {
+      return res.status(403).json({
+        error: 'View-only members do not have permission to edit profiles.',
+      });
+    }
+
+    if (!isAdmin && !isSelf) {
+      return res.status(403).json({
+        error: 'Only the Family Admin/Head can edit another member’s profile. You can only edit your own profile.',
+      });
     }
 
     const finalRel = relationship !== undefined ? relationship : relation;
@@ -927,19 +1011,84 @@ router.put('/members/:id', async (req, res) => {
     if (emergencyContactPhone !== undefined) updates.emergencyContactPhone = emergencyContactPhone.trim();
     if (isEmergencyContact !== undefined) updates.isEmergencyContact = Boolean(isEmergencyContact);
     if (avatar !== undefined) updates.avatar = avatar.trim();
-    if (role?.trim()) updates.role = role.trim();
+    // Prevent self-privilege escalation and protect Primary Head's role
+    if (role?.trim() && isAdmin) {
+      const isTargetPrimaryHead = vaultAdminId && vaultAdminId === req.params.id.toString();
+      if (!isTargetPrimaryHead || ['ADMIN', 'HEAD'].includes(role.trim())) {
+        updates.role = role.trim();
+      }
+    }
     if (relativeTo !== undefined) updates.relativeTo = relativeTo || null;
+    if (fatherId !== undefined) updates.fatherId = fatherId && mongoose.Types.ObjectId.isValid(fatherId) ? fatherId : null;
+    if (motherId !== undefined) updates.motherId = motherId && mongoose.Types.ObjectId.isValid(motherId) ? motherId : null;
+
+    const oldSpouseId = existingMember.spouseId ? existingMember.spouseId.toString() : null;
+    let normalizedNewSpouseId = oldSpouseId;
+    if (spouseId !== undefined) {
+      const rawSpouseId = spouseId ? spouseId.toString().trim() : '';
+      if (rawSpouseId && rawSpouseId === req.params.id.toString()) {
+        return res.status(400).json({ error: 'A member cannot be linked as their own spouse.' });
+      }
+      normalizedNewSpouseId = rawSpouseId || null;
+      if (isConnected && mongoose.Types.ObjectId.isValid(req.params.id)) {
+        updates.spouseId = rawSpouseId && mongoose.Types.ObjectId.isValid(rawSpouseId) ? rawSpouseId : null;
+        normalizedNewSpouseId = updates.spouseId ? updates.spouseId.toString() : null;
+      } else {
+        updates.spouseId = normalizedNewSpouseId;
+      }
+    }
+
     if (fatherOrSpouseName !== undefined) updates.fatherOrSpouseName = fatherOrSpouseName.trim();
     if (spouseName !== undefined) updates.spouseName = spouseName.trim();
 
     let member = null;
     if (isConnected && mongoose.Types.ObjectId.isValid(req.params.id)) {
       try {
+        // Validate new spouse belongs to same family before mutating links
+        let newSpouseDoc = null;
+        if (spouseId !== undefined && normalizedNewSpouseId) {
+          newSpouseDoc = await User.findById(normalizedNewSpouseId);
+          if (!newSpouseDoc) {
+            return res.status(404).json({ error: 'Selected spouse member not found.' });
+          }
+          if (
+            existingMember.familyId &&
+            newSpouseDoc.familyId &&
+            newSpouseDoc.familyId.toString() !== existingMember.familyId.toString()
+          ) {
+            return res.status(403).json({ error: 'Selected spouse belongs to a different family vault.' });
+          }
+        }
+
         member = await User.findByIdAndUpdate(
           req.params.id,
           updates,
           { new: true }
         );
+
+        // Atomic Bidirectional Spouse Sync & Clean Unlink
+        if (spouseId !== undefined) {
+          if (oldSpouseId && oldSpouseId !== normalizedNewSpouseId && mongoose.Types.ObjectId.isValid(oldSpouseId)) {
+            await User.findOneAndUpdate(
+              { _id: oldSpouseId, spouseId: req.params.id },
+              { spouseId: null }
+            ).catch(() => {});
+          }
+          if (normalizedNewSpouseId && newSpouseDoc) {
+            const previousPartnerOfNewSpouse = newSpouseDoc.spouseId ? newSpouseDoc.spouseId.toString() : null;
+            if (
+              previousPartnerOfNewSpouse &&
+              previousPartnerOfNewSpouse !== req.params.id.toString() &&
+              mongoose.Types.ObjectId.isValid(previousPartnerOfNewSpouse)
+            ) {
+              await User.findOneAndUpdate(
+                { _id: previousPartnerOfNewSpouse, spouseId: normalizedNewSpouseId },
+                { spouseId: null }
+              ).catch(() => {});
+            }
+            await User.findByIdAndUpdate(normalizedNewSpouseId, { spouseId: req.params.id }).catch(() => {});
+          }
+        }
       } catch (dbErr) {
         if (dbErr.code === 11000) {
           return res.status(400).json({ error: 'Yeh email address pehle se kisi aur account me registered hai.' });
@@ -951,6 +1100,27 @@ router.put('/members/:id', async (req, res) => {
       member = memoryStore.users.find(u => u._id?.toString() === req.params.id);
       if (member) {
         Object.assign(member, updates);
+        if (spouseId !== undefined) {
+          if (oldSpouseId && oldSpouseId !== normalizedNewSpouseId) {
+            const oldSpouseMem = memoryStore.users.find(
+              u => u._id?.toString() === oldSpouseId && u.spouseId?.toString() === req.params.id.toString()
+            );
+            if (oldSpouseMem) oldSpouseMem.spouseId = null;
+          }
+          if (normalizedNewSpouseId) {
+            const newSpouseMem = memoryStore.users.find(u => u._id?.toString() === normalizedNewSpouseId);
+            if (newSpouseMem) {
+              const prevPartner = newSpouseMem.spouseId?.toString();
+              if (prevPartner && prevPartner !== req.params.id.toString()) {
+                const thirdMem = memoryStore.users.find(
+                  u => u._id?.toString() === prevPartner && u.spouseId?.toString() === normalizedNewSpouseId
+                );
+                if (thirdMem) thirdMem.spouseId = null;
+              }
+              newSpouseMem.spouseId = member._id;
+            }
+          }
+        }
       }
     }
 
@@ -1468,49 +1638,58 @@ router.delete('/members/:id', async (req, res) => {
       }
 
       docsCount = memberDocs.length;
+      const mongoDocIds = memberDocs
+        .map(d => d._id)
+        .filter(id => id && mongoose.Types.ObjectId.isValid(id));
 
       if (deleteDocuments) {
-        // Option 2: Permanently delete documents
-        for (const doc of memberDocs) {
+        // Option 2: Permanently delete documents in bulk (parallel storage + single DB deleteMany)
+        await Promise.all(
+          memberDocs
+            .filter(d => d.storagePath)
+            .map(d => deleteDocument(d.storagePath).catch(() => {}))
+        );
+        if (useMongo && mongoDocIds.length > 0) {
           try {
-            if (doc.storagePath) await deleteDocument(doc.storagePath);
+            await Document.deleteMany({ _id: { $in: mongoDocIds } });
           } catch (e) {}
-          if (useMongo && doc._id && mongoose.Types.ObjectId.isValid(doc._id)) {
-            try {
-              await Document.findByIdAndDelete(doc._id);
-            } catch (e) {}
-          }
-          const mIdx = memoryStore.documents.findIndex(d => d._id?.toString() === doc._id?.toString());
-          if (mIdx !== -1) memoryStore.documents.splice(mIdx, 1);
-          deletedDocsCount++;
         }
+        const deletedIdSet = new Set(memberDocs.map(d => d._id?.toString()).filter(Boolean));
+        memoryStore.documents = memoryStore.documents.filter(
+          d => !deletedIdSet.has(d._id?.toString())
+        );
+        deletedDocsCount = memberDocs.length;
       } else {
-        // Option 1 (Default): Reassign documents to Joint / Family Archive
+        // Option 1 (Default): Bulk reassign documents to Joint / Family Archive
+        const newUploaderId = adminId && mongoose.Types.ObjectId.isValid(adminId)
+          ? new mongoose.Types.ObjectId(adminId)
+          : null;
         for (const doc of memberDocs) {
           doc.assignedMemberId = null;
-          if (adminId && mongoose.Types.ObjectId.isValid(adminId)) {
-            doc.uploaderId = new mongoose.Types.ObjectId(adminId);
-          }
-          if (useMongo && doc.save) {
-            try { await doc.save(); } catch (e) {}
-          }
-          reassignedDocsCount++;
+          if (newUploaderId) doc.uploaderId = newUploaderId;
         }
+        if (useMongo && mongoDocIds.length > 0) {
+          try {
+            const setPayload = { assignedMemberId: null };
+            if (newUploaderId) setPayload.uploaderId = newUploaderId;
+            await Document.updateMany({ _id: { $in: mongoDocIds } }, { $set: setPayload });
+          } catch (e) {}
+        }
+        reassignedDocsCount = memberDocs.length;
       }
 
-      // Auto-Clean whoCanView across all remaining documents in the old family
+      // Auto-Clean whoCanView across all remaining documents in bulk (2 queries instead of N)
       if (useMongo) {
         try {
-          const oldFamilyDocs = await Document.find({ familyId: targetFamilyId });
-          for (const doc of oldFamilyDocs) {
-            if (Array.isArray(doc.whoCanView) && doc.whoCanView.some(id => id && id.toString() === memberId.toString())) {
-              doc.whoCanView = doc.whoCanView.filter(id => id && id.toString() !== memberId.toString());
-              if (doc.whoCanView.length === 0) {
-                doc.whoCanView = adminId ? [adminId.toString()] : ['ALL'];
-              }
-              await doc.save();
-            }
-          }
+          const memberIdStr = memberId.toString();
+          await Document.updateMany(
+            { familyId: targetFamilyId, whoCanView: memberIdStr },
+            { $pull: { whoCanView: memberIdStr } }
+          );
+          await Document.updateMany(
+            { familyId: targetFamilyId, whoCanView: { $size: 0 } },
+            { $set: { whoCanView: adminId ? [adminId.toString()] : ['ALL'] } }
+          );
         } catch (e) {}
       }
       memoryStore.documents

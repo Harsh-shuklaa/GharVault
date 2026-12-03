@@ -54,6 +54,20 @@ export default function SettingsPage() {
 
   const [isPushModalOpen, setIsPushModalOpen] = useState(false);
   const [members, setMembers] = useState([]);
+  const [gatexStats, setGatexStats] = useState(null);
+  const [loadingGatex, setLoadingGatex] = useState(false);
+
+  const loadGatexStats = async () => {
+    try {
+      setLoadingGatex(true);
+      const data = await api.getGatexStats();
+      setGatexStats(data);
+    } catch {
+      // Ignore if backend is offline
+    } finally {
+      setLoadingGatex(false);
+    }
+  };
 
   useEffect(() => {
     api.getMembers().then(res => setMembers(res.members || [])).catch(() => {});
@@ -70,7 +84,16 @@ export default function SettingsPage() {
   const switchTab = (tabId) => {
     setActiveTab(tabId);
     window.location.hash = tabId;
+    if (tabId === 'security') {
+      loadGatexStats();
+    }
   };
+
+  useEffect(() => {
+    if (activeTab === 'security') {
+      loadGatexStats();
+    }
+  }, [activeTab]);
 
   const [copiedCode, setCopiedCode] = useState(false);
   const [downloadingBackup, setDownloadingBackup] = useState(false);
@@ -937,6 +960,75 @@ export default function SettingsPage() {
                       ACTIVE
                     </span>
                   </div>
+                </div>
+              </div>
+
+              {/* GateX Zero-Trust API Gateway Live Monitor */}
+              <div className="bg-white dark:bg-[#121622] rounded-3xl border border-slate-200/80 dark:border-[#1E293B] p-5 sm:p-7 shadow-sm space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <ShieldCheck size={18} className="text-sky-500" />
+                      <span>GateX Zero-Trust API Gateway</span>
+                      <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/30 font-mono text-[10px] font-bold">
+                        {gatexStats?.status || 'ACTIVE'}
+                      </span>
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Real-time sliding-window rate limiting, NoSQL injection sanitizer, and request tracing.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={loadGatexStats}
+                    disabled={loadingGatex}
+                    className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#182030] hover:bg-slate-200 dark:hover:bg-[#222c42] text-xs font-bold text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#1E293B] cursor-pointer shrink-0"
+                  >
+                    {loadingGatex ? 'Refreshing...' : 'Refresh'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200/80 dark:border-[#1E293B]">
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Requests Guarded</div>
+                    <div className="text-lg font-extrabold text-slate-900 dark:text-white font-mono mt-0.5">
+                      {gatexStats?.totalRequests ?? '—'}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200/80 dark:border-[#1E293B]">
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Avg Latency</div>
+                    <div className="text-lg font-extrabold text-sky-600 dark:text-sky-400 font-mono mt-0.5">
+                      {gatexStats ? `${gatexStats.avgLatencyMs}ms` : '—'}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200/80 dark:border-[#1E293B]">
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Rate-Limit Blocks</div>
+                    <div className="text-lg font-extrabold text-amber-600 dark:text-amber-400 font-mono mt-0.5">
+                      {gatexStats?.blockedRateLimit ?? 0}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200/80 dark:border-[#1E293B]">
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Threats Blocked</div>
+                    <div className="text-lg font-extrabold text-rose-600 dark:text-rose-400 font-mono mt-0.5">
+                      {gatexStats?.sanitizedThreats ?? 0}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Active GateX Policies */}
+                <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
+                  <span className="px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-500/30 font-semibold">
+                    ✓ Auth Guard (40/15m)
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-500/30 font-semibold">
+                    ✓ Doxie AI Quota (45/10m)
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-500/30 font-semibold">
+                    ✓ NoSQL &amp; XSS Sanitizer
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-500/30 font-semibold">
+                    ✓ Request Tracing (X-GateX-Request-Id)
+                  </span>
                 </div>
               </div>
             </div>
